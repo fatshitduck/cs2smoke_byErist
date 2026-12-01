@@ -1,4 +1,4 @@
-import { ArrowRight, Globe, LogIn, Pencil, Send, Shield, User as UserIcon } from 'lucide-react';
+import { ArrowRight, Globe, LogIn, Moon, Pencil, Send, Shield, Sun, User as UserIcon } from 'lucide-react';
 import type { AuthUser, Cs2MapInfo, Lang, Lineup, MapId, NadeType } from '../types/cs2';
 import { NADE_LABELS, UI_TEXT, t } from '../data/i18n';
 import { BrandLogo, NadeIcon } from './NadeIcon';
@@ -7,10 +7,12 @@ interface MapSelectorProps {
   maps: Cs2MapInfo[];
   lineups: Lineup[];
   lang: Lang;
+  colorScheme?: 'light' | 'dark';
   user?: AuthUser | null;
   backendMode?: 'd1' | 'local';
   pendingCount?: number;
   onToggleLang: () => void;
+  onToggleTheme?: () => void;
   onSelectMap: (mapId: MapId) => void;
   onOpenEdit: () => void;
   onOpenAuth?: () => void;
@@ -22,10 +24,12 @@ export function MapSelector({
   maps,
   lineups,
   lang,
+  colorScheme = 'dark',
   user = null,
   backendMode = 'local',
   pendingCount = 0,
   onToggleLang,
+  onToggleTheme,
   onSelectMap,
   onOpenEdit,
   onOpenAuth,
@@ -118,6 +122,22 @@ export function MapSelector({
               )}
             </button>
 
+            {onToggleTheme && (
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                className="btn-press inline-flex items-center justify-center p-1.5 rounded-md bg-[#141413] hover:bg-[#1D1C1A] text-[#A6A29A] hover:text-[#F3F1EC] border border-[#F3F1EC]/[0.10] hover:border-[#F3F1EC]/[0.20] cursor-pointer"
+                title={t(UI_TEXT.themeToggle, lang)}
+                aria-label={t(UI_TEXT.themeToggle, lang)}
+              >
+                {colorScheme === 'dark' ? (
+                  <Sun className="w-3.5 h-3.5" strokeWidth={1.75} />
+                ) : (
+                  <Moon className="w-3.5 h-3.5" strokeWidth={1.75} />
+                )}
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onToggleLang}
@@ -132,8 +152,8 @@ export function MapSelector({
       </header>
 
       {/* Main Map Selection Stage */}
-      <main className="flex-1 max-w-[1280px] w-full mx-auto px-5 sm:px-8 py-12 sm:py-16 flex flex-col justify-center">
-        <div className="max-w-[60ch] mb-10">
+      <main className="flex-1 max-w-[1280px] w-full mx-auto px-5 sm:px-8 py-10 sm:py-12 flex flex-col justify-center">
+        <div className="max-w-[60ch] mb-8">
           <h1 className="font-display font-semibold text-3xl sm:text-4xl tracking-[-0.025em] text-[#F3F1EC] leading-[1.18]">
             {t(UI_TEXT.selectMapHeading, lang)}
           </h1>
@@ -142,8 +162,8 @@ export function MapSelector({
           </p>
         </div>
 
-        {/* 3 Visual Map Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {/* 8 Visual Map Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {maps.map((map, idx) => {
             const counts = getMapCounts(map.id);
             return (
@@ -157,14 +177,17 @@ export function MapSelector({
                   e.preventDefault();
                   onSelectMap(map.id);
                 }}
-                style={{ animationDelay: `${idx * 45}ms` }}
-                className="panel-enter map-card group relative text-left rounded-md overflow-hidden bg-[#141413] border border-[#F3F1EC]/[0.08] hover:border-[#E8B931]/55 cursor-pointer flex flex-col h-[380px] sm:h-[400px]"
+                style={{ animationDelay: `${idx * 35}ms` }}
+                className="panel-enter map-card group relative text-left rounded-md overflow-hidden bg-[#141413] border border-[#F3F1EC]/[0.08] hover:border-[#E8B931]/55 cursor-pointer flex flex-col h-[300px] sm:h-[320px]"
               >
                 {/* Cover Photography */}
                 <div className="absolute inset-0 overflow-hidden">
                   <img
                     src={map.coverImage}
                     alt={`${map.name} CS2 Cover`}
+                    fetchPriority={idx < 2 ? 'high' : undefined}
+                    loading={idx < 4 ? 'eager' : 'lazy'}
+                    decoding="async"
                     className="map-card-img w-full h-full object-cover object-center"
                   />
                   <div

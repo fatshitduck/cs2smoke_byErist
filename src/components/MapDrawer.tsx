@@ -222,6 +222,8 @@ export function MapDrawer({
                   <img
                     src={map.coverImage}
                     alt={`${map.name} CS2 Cover`}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-[1.05]"
                   />
                   <div
@@ -257,6 +259,8 @@ export function MapDrawer({
                       <img
                         src={map.iconImage}
                         alt=""
+                        loading="lazy"
+                        decoding="async"
                         className="w-8 h-8 object-contain shrink-0"
                       />
                       <div className="min-w-0">

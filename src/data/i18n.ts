@@ -18,8 +18,32 @@ export const UI_TEXT = {
     en: 'Open Radar',
   },
   upcomingMapsNote: {
-    vi: 'Đợt tới sẽ bổ sung thêm: Ancient · Anubis · Nuke (2 Tầng) · Vertigo (2 Tầng)',
-    en: 'Coming next: Ancient · Anubis · Nuke (2 Floors) · Vertigo (2 Floors)',
+    vi: 'Đầy đủ 8 bản đồ CS2 gồm cả Radar 2 tầng (Nuke, Vertigo, Train)',
+    en: 'All 8 CS2 tactical maps including 2-level radars (Nuke, Vertigo, Train)',
+  },
+  favoritesFilter: {
+    vi: 'Yêu thích',
+    en: 'Favorites',
+  },
+  favoriteAdd: {
+    vi: 'Lưu yêu thích',
+    en: 'Favorite',
+  },
+  favoriteSaved: {
+    vi: 'Đã yêu thích',
+    en: 'Favorited',
+  },
+  copyLink: {
+    vi: 'Chép link',
+    en: 'Copy Link',
+  },
+  linkCopied: {
+    vi: 'Đã chép link!',
+    en: 'Link copied!',
+  },
+  themeToggle: {
+    vi: 'Đổi giao diện Sáng / Tối',
+    en: 'Toggle Light / Dark theme',
   },
   backToMaps: {
     vi: 'Chọn Map',
@@ -242,28 +266,28 @@ export const NADE_LABELS: Record<
   smoke: {
     vi: 'Smoke',
     en: 'Smoke',
-    color: '#E4E4E0',
-    bg: 'rgba(228, 228, 224, 0.10)',
-    border: 'rgba(228, 228, 224, 0.26)',
+    color: 'light-dark(#334155, #E4E4E0)',
+    bg: 'light-dark(rgba(51, 65, 85, 0.08), rgba(228, 228, 224, 0.10))',
+    border: 'light-dark(rgba(51, 65, 85, 0.24), rgba(228, 228, 224, 0.26))',
   },
   molly: {
     vi: 'Molly',
     en: 'Molly',
-    color: '#E84A4A',
+    color: 'light-dark(#B91C1C, #E84A4A)',
     bg: 'rgba(232, 74, 74, 0.12)',
     border: 'rgba(232, 74, 74, 0.34)',
   },
   flash: {
     vi: 'Flash',
     en: 'Flash',
-    color: '#F4D462',
-    bg: 'rgba(244, 212, 98, 0.12)',
-    border: 'rgba(244, 212, 98, 0.34)',
+    color: 'light-dark(#A16207, #F4D462)',
+    bg: 'rgba(244, 212, 98, 0.14)',
+    border: 'rgba(244, 212, 98, 0.38)',
   },
   he: {
     vi: 'HE',
     en: 'HE',
-    color: '#ED8C38',
+    color: 'light-dark(#C2410C, #ED8C38)',
     bg: 'rgba(237, 140, 56, 0.12)',
     border: 'rgba(237, 140, 56, 0.34)',
   },
@@ -279,9 +303,9 @@ export const TECHNIQUE_LABELS: Record<ThrowTechnique, { vi: string; en: string }
 };
 
 export const DIFFICULTY_LABELS: Record<Difficulty, { vi: string; en: string; color: string }> = {
-  easy: { vi: 'Dễ', en: 'Easy', color: '#58D68D' },
-  medium: { vi: 'Trung bình', en: 'Medium', color: '#E8B931' },
-  pro: { vi: 'Khó / Pro', en: 'Pro', color: '#E84A4A' },
+  easy: { vi: 'Dễ', en: 'Easy', color: 'light-dark(#15803D, #58D68D)' },
+  medium: { vi: 'Trung bình', en: 'Medium', color: 'light-dark(#A16207, #E8B931)' },
+  pro: { vi: 'Khó / Pro', en: 'Pro', color: 'light-dark(#B91C1C, #E84A4A)' },
 };
 
 export function t(obj: { vi: string; en: string }, lang: Lang): string {

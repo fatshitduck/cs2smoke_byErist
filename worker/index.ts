@@ -306,7 +306,19 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
     const mapRow = await env.DB.prepare('SELECT data_json FROM maps_config WHERE id = ?')
       .bind('default')
       .first<{ data_json: string }>();
-    const maps: Cs2MapInfo[] = mapRow ? (JSON.parse(mapRow.data_json) as Cs2MapInfo[]) : CS2_MAPS;
+    let maps: Cs2MapInfo[] = mapRow ? (JSON.parse(mapRow.data_json) as Cs2MapInfo[]) : CS2_MAPS;
+    if (mapRow) {
+      const existingIds = new Set(maps.map((m) => m.id));
+      const missingMaps = CS2_MAPS.filter((m) => !existingIds.has(m.id));
+      if (missingMaps.length > 0) {
+        maps = [...maps, ...missingMaps];
+        await env.DB.prepare(
+          `UPDATE maps_config SET data_json = ?, updated_at = ? WHERE id = 'default'`
+        )
+          .bind(JSON.stringify(maps), new Date().toISOString())
+          .run();
+      }
+    }
 
     const approvedRows = await env.DB.prepare(
       `SELECT id, status, author_id, author_name, data_json, created_at, updated_at
@@ -784,6 +796,25 @@ export default {
       }
     }
 
-    return env.ASSETS.fetch(request);
+    const assetRes = await env.ASSETS.fetch(request);
+    if (
+      assetRes.ok &&
+      (url.pathname.startsWith('/maps/') ||
+        url.pathname.startsWith('/icons/') ||
+        url.pathname.startsWith('/assets/'))
+    ) {
+      const headers = new Headers(assetRes.headers);
+      if (url.pathname.startsWith('/assets/')) {
+        headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+      } else {
+        headers.set('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
+      }
+      return new Response(assetRes.body, {
+        status: assetRes.status,
+        statusText: assetRes.statusText,
+        headers,
+      });
+    }
+    return assetRes;
   },
 } satisfies ExportedHandler<Env>;

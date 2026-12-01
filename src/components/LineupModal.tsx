@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, Info, MapPin, Pencil, Sparkles, Terminal, Video, X, ZoomIn } from 'lucide-react';
+import { Check, Copy, Info, MapPin, Pencil, Share2, Sparkles, Star, Terminal, Video, X, ZoomIn } from 'lucide-react';
 import type { Lang, Lineup } from '../types/cs2';
 import { DIFFICULTY_LABELS, NADE_LABELS, TECHNIQUE_LABELS, UI_TEXT, t } from '../data/i18n';
 import { parseVideoSource } from '../utils/media';
@@ -10,16 +10,27 @@ interface LineupModalProps {
   lineup: Lineup;
   lang: Lang;
   initialSpawnId?: string | null;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
   onClose: () => void;
   onEdit?: (lineup: Lineup) => void;
 }
 
-export function LineupModal({ lineup, lang, initialSpawnId, onClose, onEdit }: LineupModalProps) {
+export function LineupModal({
+  lineup,
+  lang,
+  initialSpawnId,
+  isFavorite = false,
+  onToggleFavorite,
+  onClose,
+  onEdit,
+}: LineupModalProps) {
   const instaSpawns = lineup.isInsta && lineup.instaSpawns?.length ? lineup.instaSpawns : null;
   const [selectedSpawnId, setSelectedSpawnId] = useState<string | null>(
     () => initialSpawnId ?? instaSpawns?.[0]?.id ?? null
   );
   const [copied, setCopied] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [resolvedLocalVideoUrl, setResolvedLocalVideoUrl] = useState<string | null>(null);
 
@@ -87,6 +98,17 @@ export function LineupModal({ lineup, lang, initialSpawnId, onClose, onEdit }: L
       await navigator.clipboard.writeText(effectiveSetpos);
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
+
+  const handleCopyLink = async () => {
+    try {
+      const shareUrl = `${window.location.origin}/${lineup.mapId}?lineup=${encodeURIComponent(lineup.id)}`;
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 1800);
     } catch {
       // Ignore clipboard permission errors
     }
@@ -176,6 +198,45 @@ export function LineupModal({ lineup, lang, initialSpawnId, onClose, onEdit }: L
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              {onToggleFavorite && (
+                <button
+                  type="button"
+                  onClick={onToggleFavorite}
+                  aria-pressed={isFavorite}
+                  title={isFavorite ? t(UI_TEXT.favoriteSaved, lang) : t(UI_TEXT.favoriteAdd, lang)}
+                  className={`btn-press inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-medium cursor-pointer ${
+                    isFavorite
+                      ? 'bg-[#E8B931]/15 text-[#E8B931] border-[#E8B931]/55'
+                      : 'bg-[#1D1C1A] hover:bg-[#262522] text-[#A6A29A] hover:text-[#F3F1EC] border-[#F3F1EC]/[0.10]'
+                  }`}
+                >
+                  <Star
+                    className="w-3.5 h-3.5"
+                    strokeWidth={1.75}
+                    fill={isFavorite ? 'currentColor' : 'none'}
+                  />
+                  <span className="hidden sm:inline">
+                    {isFavorite ? t(UI_TEXT.favoriteSaved, lang) : t(UI_TEXT.favoriteAdd, lang)}
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                title={copiedLink ? t(UI_TEXT.linkCopied, lang) : t(UI_TEXT.copyLink, lang)}
+                className="btn-press inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#1D1C1A] hover:bg-[#262522] text-[#A6A29A] hover:text-[#F3F1EC] border border-[#F3F1EC]/[0.10] text-xs font-medium cursor-pointer"
+              >
+                {copiedLink ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-400" strokeWidth={1.75} />
+                ) : (
+                  <Share2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                )}
+                <span className="hidden sm:inline">
+                  {copiedLink ? t(UI_TEXT.linkCopied, lang) : t(UI_TEXT.copyLink, lang)}
+                </span>
+              </button>
+
               {onEdit && (
                 <button
                   type="button"

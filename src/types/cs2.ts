@@ -1,4 +1,12 @@
-export type MapId = 'dust2' | 'mirage' | 'inferno';
+export type MapId =
+  | 'dust2'
+  | 'mirage'
+  | 'inferno'
+  | 'ancient'
+  | 'anubis'
+  | 'nuke'
+  | 'vertigo'
+  | 'train';
 
 export type FloorId = 'upper' | 'lower';
 

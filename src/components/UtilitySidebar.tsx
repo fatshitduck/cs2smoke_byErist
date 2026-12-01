@@ -1,3 +1,4 @@
+import { Star } from 'lucide-react';
 import type { Cs2MapInfo, Lang, NadeType, Side, SideFilter } from '../types/cs2';
 import { NADE_LABELS, UI_TEXT, t } from '../data/i18n';
 import { NadeIcon } from './NadeIcon';
@@ -9,9 +10,12 @@ interface UtilitySidebarProps {
   typeFilter: NadeType;
   utilityCounts: Record<NadeType, number>;
   sideCounts?: Record<Side, number>;
+  favoritesCount?: number;
+  favoritesOnly?: boolean;
   totalMatchingCount: number;
   onChangeSide: (side: SideFilter) => void;
   onChangeType: (type: NadeType) => void;
+  onToggleFavoritesOnly?: () => void;
 }
 
 const NADE_TYPES: NadeType[] = ['smoke', 'molly', 'flash', 'he'];
@@ -23,18 +27,21 @@ export function UtilitySidebar({
   typeFilter,
   utilityCounts,
   sideCounts,
+  favoritesCount = 0,
+  favoritesOnly = false,
   totalMatchingCount,
   onChangeSide,
   onChangeType,
+  onToggleFavoritesOnly,
 }: UtilitySidebarProps) {
   const sideAccent =
-    sideFilter === 'CT' ? '#58A6D8' : sideFilter === 'T' ? '#E8B931' : '#F3F1EC';
+    sideFilter === 'CT' ? 'var(--ct-text)' : sideFilter === 'T' ? 'var(--accent-text)' : 'var(--text-primary)';
   const sideBorder =
     sideFilter === 'CT'
       ? 'rgba(88, 166, 216, 0.45)'
       : sideFilter === 'T'
       ? 'rgba(232, 185, 49, 0.45)'
-      : 'rgba(243, 241, 236, 0.16)';
+      : 'var(--border-strong)';
 
   return (
     <aside className="panel-enter w-full md:w-[256px] lg:w-[276px] shrink-0 md:sticky md:top-[72px] self-start flex flex-col bg-[#141413] border border-[#F3F1EC]/[0.08] rounded-md overflow-hidden">
@@ -157,6 +164,31 @@ export function UtilitySidebar({
               )}
             </button>
           </div>
+
+          {onToggleFavoritesOnly && (
+            <button
+              type="button"
+              onClick={onToggleFavoritesOnly}
+              aria-pressed={favoritesOnly}
+              className={`btn-press w-full flex items-center justify-between px-3 py-2 rounded-md border text-xs font-medium cursor-pointer ${
+                favoritesOnly
+                  ? 'bg-[#E8B931]/[0.12] border-[#E8B931]/55 text-[#E8B931]'
+                  : 'bg-[#10100F] border-[#F3F1EC]/[0.08] text-[#A6A29A] hover:text-[#F3F1EC] hover:border-[#F3F1EC]/[0.18]'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Star
+                  className="w-3.5 h-3.5"
+                  strokeWidth={1.75}
+                  fill={favoritesOnly ? 'currentColor' : 'none'}
+                />
+                <span>{t(UI_TEXT.favoritesFilter, lang)}</span>
+              </span>
+              <span className="font-mono-tech text-[11px] px-1.5 py-0.2 rounded bg-[#F3F1EC]/[0.06] text-[#A6A29A]">
+                {favoritesCount}
+              </span>
+            </button>
+          )}
         </div>
 
         {/* Vertical Utility Selector */}

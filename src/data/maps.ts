@@ -682,5 +682,204 @@ export const CS2_MAPS: Cs2MapInfo[] = [
         ]
       }
     ]
+  },
+  {
+    "id": "ancient",
+    "code": "de_ancient",
+    "name": "Ancient",
+    "tagline": {
+      "vi": "Kiểm soát Mid, Donut & Red Room cùng các bài execute A/B Temple",
+      "en": "Mid & Donut control with Red Room & Temple A/B executes"
+    },
+    "accent": "#4ADE80",
+    "coverImage": "/maps/de_ancient_cover.jpg",
+    "iconImage": "/maps/de_ancient_icon.png",
+    "floors": [
+      {
+        "id": "upper",
+        "label": {
+          "vi": "Tầng 1",
+          "en": "Main Level (1F)"
+        },
+        "shortLabel": "1F",
+        "radarImage": "/maps/de_ancient_radar.png",
+        "callouts": [
+          { "label": "A SITE", "x": 270, "y": 290, "size": "lg", "tone": "site" },
+          { "label": "B SITE", "x": 760, "y": 335, "size": "lg", "tone": "site" },
+          { "label": "MID", "x": 512, "y": 490, "size": "md" },
+          { "label": "DONUT", "x": 405, "y": 420, "size": "sm" },
+          { "label": "CAVE", "x": 655, "y": 455, "size": "sm" },
+          { "label": "T SPAWN", "x": 500, "y": 875, "size": "md", "tone": "t" },
+          { "label": "CT SPAWN", "x": 510, "y": 135, "size": "md", "tone": "ct" }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "anubis",
+    "code": "de_anubis",
+    "name": "Anubis",
+    "tagline": {
+      "vi": "Chiếm Canal & Connector, smoke Heaven & Camera chuẩn thi đấu",
+      "en": "Canal & Connector control with Heaven & Camera utility"
+    },
+    "accent": "#F59E0B",
+    "coverImage": "/maps/de_anubis_cover.jpg",
+    "iconImage": "/maps/de_anubis_icon.png",
+    "floors": [
+      {
+        "id": "upper",
+        "label": {
+          "vi": "Tầng 1",
+          "en": "Main Level (1F)"
+        },
+        "shortLabel": "1F",
+        "radarImage": "/maps/de_anubis_radar.png",
+        "callouts": [
+          { "label": "A SITE", "x": 745, "y": 325, "size": "lg", "tone": "site" },
+          { "label": "B SITE", "x": 295, "y": 430, "size": "lg", "tone": "site" },
+          { "label": "MID", "x": 515, "y": 455, "size": "md" },
+          { "label": "CANAL", "x": 440, "y": 560, "size": "sm" },
+          { "label": "CONNECTOR", "x": 385, "y": 495, "size": "sm" },
+          { "label": "T SPAWN", "x": 510, "y": 860, "size": "md", "tone": "t" },
+          { "label": "CT SPAWN", "x": 530, "y": 145, "size": "md", "tone": "ct" }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "nuke",
+    "code": "de_nuke",
+    "name": "Nuke",
+    "tagline": {
+      "vi": "Radar 2 tầng (Upper / Lower) — Smoke Outside, Wall & Execute A/B",
+      "en": "2-Level Radar — Outside Wall smokes & A/B Site executes"
+    },
+    "accent": "#38BDF8",
+    "coverImage": "/maps/de_nuke_cover.jpg",
+    "iconImage": "/maps/de_nuke_icon.png",
+    "floors": [
+      {
+        "id": "upper",
+        "label": {
+          "vi": "Tầng trên (A)",
+          "en": "Upper (A)"
+        },
+        "shortLabel": "UP",
+        "radarImage": "/maps/de_nuke_radar.png",
+        "callouts": [
+          { "label": "A SITE", "x": 585, "y": 495, "size": "lg", "tone": "site" },
+          { "label": "OUTSIDE", "x": 560, "y": 715, "size": "md" },
+          { "label": "LOBBY", "x": 395, "y": 515, "size": "sm" },
+          { "label": "HEAVEN", "x": 635, "y": 415, "size": "sm" },
+          { "label": "T SPAWN", "x": 215, "y": 555, "size": "md", "tone": "t" },
+          { "label": "CT SPAWN", "x": 835, "y": 455, "size": "md", "tone": "ct" }
+        ]
+      },
+      {
+        "id": "lower",
+        "label": {
+          "vi": "Tầng hầm (B)",
+          "en": "Lower (B)"
+        },
+        "shortLabel": "LW",
+        "radarImage": "/maps/de_nuke_lower_radar.png",
+        "callouts": [
+          { "label": "B SITE", "x": 585, "y": 515, "size": "lg", "tone": "site" },
+          { "label": "RAMP", "x": 450, "y": 320, "size": "md" },
+          { "label": "SECRET", "x": 730, "y": 735, "size": "sm" },
+          { "label": "VENTS", "x": 560, "y": 605, "size": "sm" }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "vertigo",
+    "code": "de_vertigo",
+    "name": "Vertigo",
+    "tagline": {
+      "vi": "Radar 2 tầng — Chiếm Ramp A, Mid & B Stairs với smoke chống đẩy",
+      "en": "2-Level Radar — A Ramp, Mid & B Stairs control"
+    },
+    "accent": "#FACC15",
+    "coverImage": "/maps/de_vertigo_cover.jpg",
+    "iconImage": "/maps/de_vertigo_icon.png",
+    "floors": [
+      {
+        "id": "upper",
+        "label": {
+          "vi": "Tầng trên",
+          "en": "Upper Level"
+        },
+        "shortLabel": "UP",
+        "radarImage": "/maps/de_vertigo_radar.png",
+        "callouts": [
+          { "label": "A SITE", "x": 725, "y": 345, "size": "lg", "tone": "site" },
+          { "label": "B SITE", "x": 255, "y": 310, "size": "lg", "tone": "site" },
+          { "label": "MID", "x": 495, "y": 420, "size": "md" },
+          { "label": "A RAMP", "x": 765, "y": 545, "size": "sm" },
+          { "label": "CT SPAWN", "x": 500, "y": 215, "size": "md", "tone": "ct" }
+        ]
+      },
+      {
+        "id": "lower",
+        "label": {
+          "vi": "Tầng dưới",
+          "en": "Lower Level"
+        },
+        "shortLabel": "LW",
+        "radarImage": "/maps/de_vertigo_lower_radar.png",
+        "callouts": [
+          { "label": "T SPAWN", "x": 470, "y": 790, "size": "md", "tone": "t" },
+          { "label": "B STAIRS", "x": 270, "y": 560, "size": "sm" },
+          { "label": "LADDER", "x": 520, "y": 560, "size": "sm" }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "train",
+    "code": "de_train",
+    "name": "Train",
+    "tagline": {
+      "vi": "Radar 2 tầng — Smoke Ivy, Popdog, Z Connector & execute Outer/Inner",
+      "en": "2-Level Radar — Ivy, Popdog & Z Connector executes"
+    },
+    "accent": "#A78BFA",
+    "coverImage": "/maps/de_train_cover.jpg",
+    "iconImage": "/maps/de_train_icon.png",
+    "floors": [
+      {
+        "id": "upper",
+        "label": {
+          "vi": "Tầng trên",
+          "en": "Upper Level"
+        },
+        "shortLabel": "UP",
+        "radarImage": "/maps/de_train_radar.png",
+        "callouts": [
+          { "label": "A SITE", "x": 565, "y": 465, "size": "lg", "tone": "site" },
+          { "label": "B SITE", "x": 565, "y": 760, "size": "lg", "tone": "site" },
+          { "label": "IVY", "x": 765, "y": 300, "size": "sm" },
+          { "label": "POPDOG", "x": 385, "y": 490, "size": "sm" },
+          { "label": "T SPAWN", "x": 195, "y": 315, "size": "md", "tone": "t" },
+          { "label": "CT SPAWN", "x": 850, "y": 645, "size": "md", "tone": "ct" }
+        ]
+      },
+      {
+        "id": "lower",
+        "label": {
+          "vi": "Tầng dưới",
+          "en": "Lower Level"
+        },
+        "shortLabel": "LW",
+        "radarImage": "/maps/de_train_lower_radar.png",
+        "callouts": [
+          { "label": "B SITE", "x": 565, "y": 760, "size": "lg", "tone": "site" },
+          { "label": "UPPER B", "x": 340, "y": 700, "size": "sm" },
+          { "label": "LOWER B", "x": 340, "y": 825, "size": "sm" }
+        ]
+      }
+    ]
   }
 ];

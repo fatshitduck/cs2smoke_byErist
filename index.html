@@ -1,9 +1,17 @@
 <!doctype html>
-<html lang="vi" class="dark">
+<html lang="vi">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var cs = localStorage.getItem('cs2smoke_color_scheme');
+        if (cs === 'light' || cs === 'dark') {
+          document.querySelector('meta[name="color-scheme"]').setAttribute('content', cs);
+        }
+      } catch (e) {}
+    </script>
     <title>cs2smoke.ggff.net — CS2 Nade Lineups & Official Radar</title>
     <meta
       name="description"
@@ -17,7 +25,7 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-[#0C0C0B] text-[#F3F1EC] antialiased">
+  <body class="antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

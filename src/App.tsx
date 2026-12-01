@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Globe, LogIn, Map as MapIcon, Pencil, Search, Send, Shield, User as UserIcon } from 'lucide-react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Globe, LogIn, Map as MapIcon, Moon, Pencil, Search, Send, Shield, Sun, User as UserIcon } from 'lucide-react';
 import { CS2_MAPS } from './data/maps';
 import { DEFAULT_LINEUPS } from './data/lineups';
 import { UI_TEXT, t } from './data/i18n';
@@ -32,16 +32,28 @@ import {
 } from './utils/api';
 import { BrandLogo } from './components/NadeIcon';
 import { MapSelector } from './components/MapSelector';
-import { MapDrawer } from './components/MapDrawer';
 import { UtilitySidebar } from './components/UtilitySidebar';
 import { TacticalRadar } from './components/TacticalRadar';
-import { LineupModal } from './components/LineupModal';
-import { LineupEditor } from './components/LineupEditor';
-import { AuthModal } from './components/AuthModal';
+import { getResolvedColorScheme, toggleColorScheme } from './utils/theme';
+
+const MapDrawer = lazy(() => import('./components/MapDrawer').then((m) => ({ default: m.MapDrawer })));
+const LineupModal = lazy(() => import('./components/LineupModal').then((m) => ({ default: m.LineupModal })));
+const LineupEditor = lazy(() => import('./components/LineupEditor').then((m) => ({ default: m.LineupEditor })));
+const AuthModal = lazy(() => import('./components/AuthModal').then((m) => ({ default: m.AuthModal })));
 
 const STORAGE_KEY = 'cs2smoke_lineups_v2';
 const MAPS_STORAGE_KEY = 'cs2smoke_maps_v1';
-const VALID_MAP_IDS: ReadonlySet<string> = new Set(['dust2', 'mirage', 'inferno']);
+const FAVORITES_STORAGE_KEY = 'cs2smoke_favorites_v1';
+const VALID_MAP_IDS: ReadonlySet<string> = new Set([
+  'dust2',
+  'mirage',
+  'inferno',
+  'ancient',
+  'anubis',
+  'nuke',
+  'vertigo',
+  'train',
+]);
 
 interface AppRouteState {
   mapId: MapId | null;
@@ -86,13 +98,33 @@ function buildRouteUrl(
 
 export function App() {
   const [lang, setLang] = useState<Lang>('vi');
+  const [colorScheme, setColorScheme] = useState<'light' | 'dark'>(() => getResolvedColorScheme());
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(FAVORITES_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed.filter((x): x is string => typeof x === 'string');
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return [];
+  });
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+
   const [maps, setMaps] = useState<Cs2MapInfo[]>(() => {
     try {
       const raw = localStorage.getItem(MAPS_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed as Cs2MapInfo[];
+          const existing = parsed as Cs2MapInfo[];
+          const ids = new Set(existing.map((m) => m.id));
+          const missing = CS2_MAPS.filter((m) => !ids.has(m.id));
+          return missing.length > 0 ? [...existing, ...missing] : existing;
         }
       }
     } catch {
@@ -366,6 +398,50 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [maps, backendMode]);
 
+  const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+
+  const toggleFavorite = useCallback((lineupId: string) => {
+    setFavoriteIds((prev) => {
+      const next = prev.includes(lineupId)
+        ? prev.filter((id) => id !== lineupId)
+        : [...prev, lineupId];
+      try {
+        localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'cs2smoke_color_scheme') {
+        const next = getResolvedColorScheme();
+        setColorScheme(next);
+        const meta = document.querySelector('meta[name="color-scheme"]');
+        if (meta) {
+          meta.setAttribute('content', e.newValue === 'light' || e.newValue === 'dark' ? e.newValue : 'light dark');
+        }
+      } else if (e.key === FAVORITES_STORAGE_KEY && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) {
+            setFavoriteIds(parsed.filter((x): x is string => typeof x === 'string'));
+          }
+        } catch {
+          // Ignore invalid JSON
+        }
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  const handleToggleTheme = useCallback(() => {
+    setColorScheme(toggleColorScheme());
+  }, []);
+
   const currentMap = useMemo(
     () => maps.find((m) => m.id === selectedMapId) ?? null,
     [maps, selectedMapId]
@@ -378,6 +454,7 @@ export function App() {
       if (l.mapId !== selectedMapId) return false;
       if (l.floorId !== activeFloorId) return false;
       if (sideFilter !== 'ALL' && l.side !== sideFilter) return false;
+      if (favoritesOnly && !favoriteSet.has(l.id)) return false;
       if (q) {
         const hay = [
           l.title.vi,
@@ -394,7 +471,7 @@ export function App() {
       }
       return true;
     });
-  }, [lineups, selectedMapId, activeFloorId, sideFilter, searchQuery]);
+  }, [lineups, selectedMapId, activeFloorId, sideFilter, favoritesOnly, favoriteSet, searchQuery]);
 
   const utilityCounts = useMemo<Record<NadeType, number>>(() => {
     const counts: Record<NadeType, number> = {
@@ -419,6 +496,17 @@ export function App() {
     }
     return counts;
   }, [lineups, selectedMapId, activeFloorId]);
+
+  const favoritesCount = useMemo(() => {
+    if (!selectedMapId) return 0;
+    let count = 0;
+    for (const l of lineups) {
+      if (l.mapId === selectedMapId && l.floorId === activeFloorId && favoriteSet.has(l.id)) {
+        count += 1;
+      }
+    }
+    return count;
+  }, [lineups, selectedMapId, activeFloorId, favoriteSet]);
 
   const filteredLineups = useMemo(
     () => baseFloorLineups.filter((l) => l.type === typeFilter),
@@ -635,13 +723,16 @@ export function App() {
           maps={maps}
           lineups={lineups}
           lang={lang}
+          colorScheme={colorScheme}
           user={user}
           backendMode={backendMode}
           pendingCount={pendingSubmissions.length}
           onToggleLang={() => setLang((l) => (l === 'vi' ? 'en' : 'vi'))}
+          onToggleTheme={handleToggleTheme}
           onSelectMap={(id) => {
             setSideFilter('ALL');
             setTypeFilter('smoke');
+            setFavoritesOnly(false);
             setMode('radar');
             handleOpenMap(id, 'radar');
           }}
@@ -653,17 +744,19 @@ export function App() {
           }}
         />
         {authModalOpen && backendMode === 'd1' && (
-          <AuthModal
-            lang={lang}
-            user={user}
-            hintMessage={authHint}
-            onClose={() => {
-              openEditAfterAuthRef.current = false;
-              setAuthHint(null);
-              setAuthModalOpen(false);
-            }}
-            onAuthChanged={handleAuthChanged}
-          />
+          <Suspense fallback={null}>
+            <AuthModal
+              lang={lang}
+              user={user}
+              hintMessage={authHint}
+              onClose={() => {
+                openEditAfterAuthRef.current = false;
+                setAuthHint(null);
+                setAuthModalOpen(false);
+              }}
+              onAuthChanged={handleAuthChanged}
+            />
+          </Suspense>
         )}
       </>
     );
@@ -728,7 +821,7 @@ export function App() {
           {/* Center: Quick Map Switcher (lg+) + Sliding Segmented Mode Tabs */}
           <div className="flex items-center gap-2.5 overflow-x-auto py-1">
             {mode === 'radar' && (
-              <nav className="hidden lg:flex items-center gap-1" aria-label="Maps">
+              <nav className="hidden 2xl:flex items-center gap-1" aria-label="Maps">
                 {maps.map((m) => {
                   const active = m.id === activeMap.id;
                   return (
@@ -860,6 +953,20 @@ export function App() {
 
             <button
               type="button"
+              onClick={handleToggleTheme}
+              className="btn-press inline-flex items-center justify-center p-1.5 rounded-md bg-[#141413] hover:bg-[#1D1C1A] text-[#A6A29A] hover:text-[#F3F1EC] border border-[#F3F1EC]/[0.10] hover:border-[#F3F1EC]/[0.20] cursor-pointer"
+              title={t(UI_TEXT.themeToggle, lang)}
+              aria-label={t(UI_TEXT.themeToggle, lang)}
+            >
+              {colorScheme === 'dark' ? (
+                <Sun className="w-3.5 h-3.5" strokeWidth={1.75} />
+              ) : (
+                <Moon className="w-3.5 h-3.5" strokeWidth={1.75} />
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setLang((l) => (l === 'vi' ? 'en' : 'vi'))}
               className="btn-press inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-mono-tech font-medium bg-[#141413] hover:bg-[#1D1C1A] text-[#F3F1EC] border border-[#F3F1EC]/[0.10] hover:border-[#F3F1EC]/[0.20] cursor-pointer"
               title="Switch Language (VI / EN)"
@@ -876,33 +983,41 @@ export function App() {
       <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 flex flex-col md:flex-row gap-5 items-start">
         {mode === 'edit' ? (
           <div key="mode-edit" className="w-full panel-enter">
-            <LineupEditor
-              lang={lang}
-              maps={maps}
-              lineups={lineups}
-              initialMapId={activeMap.id}
-              initialSide={sideFilter === 'ALL' ? 'T' : sideFilter}
-              initialType={typeFilter}
-              editingLineup={editingLineup}
-              sourceSyncStatus={sourceSyncStatus}
-              editorRole={editorRole}
-              currentUserId={user?.id}
-              mySubmissions={mySubmissions}
-              pendingSubmissions={pendingSubmissions}
-              adminUsers={adminUsers}
-              onSaveLineup={handleSaveLineup}
-              onDeleteLineup={handleDeleteLineup}
-              onImportLineups={handleImportLineups}
-              onResetDefaults={handleResetDefaults}
-              onClearAllLineups={handleClearAllLineups}
-              onUpdateMaps={handleUpdateMaps}
-              onResetDefaultMaps={handleResetDefaultMaps}
-              onApproveSubmission={handleApproveSubmission}
-              onRejectSubmission={handleRejectSubmission}
-              onChangeUserRole={handleChangeUserRole}
-              onPreviewLineup={(draft) => setActiveModalLineup(draft)}
-              onClearEditing={() => setEditingLineup(null)}
-            />
+            <Suspense
+              fallback={
+                <div className="w-full p-8 text-center text-xs text-[#A6A29A] bg-[#141413] border border-[#F3F1EC]/[0.08] rounded-md">
+                  {lang === 'vi' ? 'Đang tải trình chỉnh sửa...' : 'Loading editor...'}
+                </div>
+              }
+            >
+              <LineupEditor
+                lang={lang}
+                maps={maps}
+                lineups={lineups}
+                initialMapId={activeMap.id}
+                initialSide={sideFilter === 'ALL' ? 'T' : sideFilter}
+                initialType={typeFilter}
+                editingLineup={editingLineup}
+                sourceSyncStatus={sourceSyncStatus}
+                editorRole={editorRole}
+                currentUserId={user?.id}
+                mySubmissions={mySubmissions}
+                pendingSubmissions={pendingSubmissions}
+                adminUsers={adminUsers}
+                onSaveLineup={handleSaveLineup}
+                onDeleteLineup={handleDeleteLineup}
+                onImportLineups={handleImportLineups}
+                onResetDefaults={handleResetDefaults}
+                onClearAllLineups={handleClearAllLineups}
+                onUpdateMaps={handleUpdateMaps}
+                onResetDefaultMaps={handleResetDefaultMaps}
+                onApproveSubmission={handleApproveSubmission}
+                onRejectSubmission={handleRejectSubmission}
+                onChangeUserRole={handleChangeUserRole}
+                onPreviewLineup={(draft) => setActiveModalLineup(draft)}
+                onClearEditing={() => setEditingLineup(null)}
+              />
+            </Suspense>
           </div>
         ) : (
           <>
@@ -913,6 +1028,8 @@ export function App() {
               typeFilter={typeFilter}
               utilityCounts={utilityCounts}
               sideCounts={sideCounts}
+              favoritesCount={favoritesCount}
+              favoritesOnly={favoritesOnly}
               totalMatchingCount={filteredLineups.length}
               onChangeSide={(s) => {
                 setSideFilter(s);
@@ -921,6 +1038,11 @@ export function App() {
               }}
               onChangeType={(nt) => {
                 setTypeFilter(nt);
+                setSelectedClusterKey(null);
+                setHoveredLineupId(null);
+              }}
+              onToggleFavoritesOnly={() => {
+                setFavoritesOnly((v) => !v);
                 setSelectedClusterKey(null);
                 setHoveredLineupId(null);
               }}
@@ -951,56 +1073,66 @@ export function App() {
         )}
       </main>
 
-      <MapDrawer
-        open={mapDrawerOpen}
-        maps={maps}
-        lineups={lineups}
-        activeMapId={activeMap.id}
-        lang={lang}
-        onSelectMap={(id) => {
-          handleOpenMap(id, mode);
-        }}
-        onGoHome={handleGoHome}
-        onClose={() => setMapDrawerOpen(false)}
-      />
+      {mapDrawerOpen && (
+        <Suspense fallback={null}>
+          <MapDrawer
+            open={mapDrawerOpen}
+            maps={maps}
+            lineups={lineups}
+            activeMapId={activeMap.id}
+            lang={lang}
+            onSelectMap={(id) => {
+              handleOpenMap(id, mode);
+            }}
+            onGoHome={handleGoHome}
+            onClose={() => setMapDrawerOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {activeModalLineup && (
-        <LineupModal
-          lineup={activeModalLineup}
-          lang={lang}
-          initialSpawnId={activeSpawnId}
-          onClose={() => {
-            if (pushedModalRef.current) {
-              pushedModalRef.current = false;
-              window.history.back();
-              return;
+        <Suspense fallback={null}>
+          <LineupModal
+            lineup={activeModalLineup}
+            lang={lang}
+            initialSpawnId={activeSpawnId}
+            isFavorite={favoriteSet.has(activeModalLineup.id)}
+            onToggleFavorite={() => toggleFavorite(activeModalLineup.id)}
+            onClose={() => {
+              if (pushedModalRef.current) {
+                pushedModalRef.current = false;
+                window.history.back();
+                return;
+              }
+              setActiveModalLineup(null);
+              setActiveSpawnId(null);
+              if (window.location.search.includes('lineup=')) {
+                navigateTo(activeMap.id, 'radar', null, true);
+              }
+            }}
+            onEdit={
+              mode === 'radar' && (backendMode === 'local' || user?.role === 'admin')
+                ? (l) => handleOpenEditTab(l)
+                : undefined
             }
-            setActiveModalLineup(null);
-            setActiveSpawnId(null);
-            if (window.location.search.includes('lineup=')) {
-              navigateTo(activeMap.id, 'radar', null, true);
-            }
-          }}
-          onEdit={
-            mode === 'radar' && (backendMode === 'local' || user?.role === 'admin')
-              ? (l) => handleOpenEditTab(l)
-              : undefined
-          }
-        />
+          />
+        </Suspense>
       )}
 
       {authModalOpen && backendMode === 'd1' && (
-        <AuthModal
-          lang={lang}
-          user={user}
-          hintMessage={authHint}
-          onClose={() => {
-            openEditAfterAuthRef.current = false;
-            setAuthHint(null);
-            setAuthModalOpen(false);
-          }}
-          onAuthChanged={handleAuthChanged}
-        />
+        <Suspense fallback={null}>
+          <AuthModal
+            lang={lang}
+            user={user}
+            hintMessage={authHint}
+            onClose={() => {
+              openEditAfterAuthRef.current = false;
+              setAuthHint(null);
+              setAuthModalOpen(false);
+            }}
+            onAuthChanged={handleAuthChanged}
+          />
+        </Suspense>
       )}
     </div>
   );

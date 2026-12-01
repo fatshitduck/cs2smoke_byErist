@@ -77,19 +77,23 @@ export function TacticalRadar({
   const didDragRef = useRef(false);
 
   const hudColor =
-    activeSide === 'CT' ? '#58A6D8' : activeSide === 'T' ? '#E8B931' : '#F3F1EC';
+    activeSide === 'CT'
+      ? 'var(--ct-text)'
+      : activeSide === 'T'
+      ? 'var(--accent-text)'
+      : 'var(--text-primary)';
   const hudBorder =
     activeSide === 'CT'
       ? 'rgba(88, 166, 216, 0.38)'
       : activeSide === 'T'
       ? 'rgba(232, 185, 49, 0.38)'
-      : 'rgba(243, 241, 236, 0.16)';
+      : 'var(--border-strong)';
   const hudTint =
     activeSide === 'CT'
       ? 'rgba(88, 166, 216, 0.10)'
       : activeSide === 'T'
       ? 'rgba(232, 185, 49, 0.10)'
-      : '#141413';
+      : 'var(--bg-surface)';
 
   // Non-passive native wheel listener so scrolling over the radar zooms ONLY the radar, never the page
   useEffect(() => {
