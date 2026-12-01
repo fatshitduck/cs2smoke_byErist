@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Layers, Maximize2, Minimize2, RotateCcw } from 'lucide-react';
-import type { Cs2MapInfo, FloorId, Lang, Lineup, NadeType, Point2D, Side } from '../types/cs2';
+import type { Cs2MapInfo, FloorId, Lang, Lineup, NadeType, Point2D, SideFilter } from '../types/cs2';
 import { UI_TEXT, t } from '../data/i18n';
 import { NadeSvgContent } from './NadeIcon';
 
@@ -9,13 +9,15 @@ interface LandingCluster {
   x: number;
   y: number;
   primaryType: NadeType;
+  hasT: boolean;
+  hasCT: boolean;
   lineups: Lineup[];
 }
 
 interface TacticalRadarProps {
   map: Cs2MapInfo;
   activeFloorId: FloorId;
-  activeSide: Side;
+  activeSide: SideFilter;
   lineups: Lineup[];
   lang: Lang;
   hoveredLineupId: string | null;
@@ -74,13 +76,20 @@ export function TacticalRadar({
   const dragStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
   const didDragRef = useRef(false);
 
-  const sideColor = activeSide === 'CT' ? '#58A6D8' : '#E8B931';
-  const sideLogo = activeSide === 'CT' ? '/icons/ct_logo.svg' : '/icons/t_logo.svg';
-  const sideBorder =
-    activeSide === 'CT' ? 'rgba(88, 166, 216, 0.38)' : 'rgba(232, 185, 49, 0.38)';
-  const sideTint =
-    activeSide === 'CT' ? 'rgba(88, 166, 216, 0.10)' : 'rgba(232, 185, 49, 0.10)';
-  const markerId = activeSide === 'CT' ? 'arrowhead-ct' : 'arrowhead-t';
+  const hudColor =
+    activeSide === 'CT' ? '#58A6D8' : activeSide === 'T' ? '#E8B931' : '#F3F1EC';
+  const hudBorder =
+    activeSide === 'CT'
+      ? 'rgba(88, 166, 216, 0.38)'
+      : activeSide === 'T'
+      ? 'rgba(232, 185, 49, 0.38)'
+      : 'rgba(243, 241, 236, 0.16)';
+  const hudTint =
+    activeSide === 'CT'
+      ? 'rgba(88, 166, 216, 0.10)'
+      : activeSide === 'T'
+      ? 'rgba(232, 185, 49, 0.10)'
+      : '#141413';
 
   // Non-passive native wheel listener so scrolling over the radar zooms ONLY the radar, never the page
   useEffect(() => {
@@ -117,12 +126,16 @@ export function TacticalRadar({
       );
       if (existing) {
         existing.lineups.push(item);
+        if (item.side === 'T') existing.hasT = true;
+        if (item.side === 'CT') existing.hasCT = true;
       } else {
         groups.push({
           key: `${Math.round(item.landPos.x)}-${Math.round(item.landPos.y)}`,
           x: item.landPos.x,
           y: item.landPos.y,
           primaryType: item.type,
+          hasT: item.side === 'T',
+          hasCT: item.side === 'CT',
           lineups: [item],
         });
       }
@@ -199,19 +212,33 @@ export function TacticalRadar({
           <div
             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm border text-xs font-semibold"
             style={{
-              color: sideColor,
-              borderColor: sideBorder,
-              backgroundColor: sideTint,
+              color: hudColor,
+              borderColor: hudBorder,
+              backgroundColor: hudTint,
             }}
           >
-            <img src={sideLogo} alt={activeSide} className="w-4 h-4 object-contain" />
-            <span>{activeSide}-Side</span>
+            {activeSide === 'ALL' ? (
+              <>
+                <img src="/icons/t_logo.svg" alt="T" className="w-3.5 h-3.5 object-contain" />
+                <img src="/icons/ct_logo.svg" alt="CT" className="w-3.5 h-3.5 object-contain" />
+                <span>T &amp; CT</span>
+              </>
+            ) : (
+              <>
+                <img
+                  src={activeSide === 'CT' ? '/icons/ct_logo.svg' : '/icons/t_logo.svg'}
+                  alt={activeSide}
+                  className="w-4 h-4 object-contain"
+                />
+                <span>{activeSide}-Side</span>
+              </>
+            )}
           </div>
 
           {map.floors.length > 1 && (
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1 text-xs font-medium text-[#A6A29A]">
-                <Layers className="w-3.5 h-3.5" style={{ color: sideColor }} strokeWidth={1.75} />
+                <Layers className="w-3.5 h-3.5" style={{ color: hudColor }} strokeWidth={1.75} />
                 {t(UI_TEXT.floorLabel, lang)}:
               </span>
               <div className="inline-flex rounded-sm bg-[#0C0C0B] border border-[#F3F1EC]/[0.08] p-0.5">
@@ -225,7 +252,7 @@ export function TacticalRadar({
                       className={`btn-press px-2.5 py-1 rounded-sm text-xs font-medium cursor-pointer ${
                         active ? 'text-[#0C0C0B] font-semibold' : 'text-[#A6A29A] hover:text-[#F3F1EC]'
                       }`}
-                      style={active ? { backgroundColor: sideColor } : undefined}
+                      style={active ? { backgroundColor: hudColor } : undefined}
                     >
                       {t(floor.label, lang)}
                     </button>
@@ -247,9 +274,9 @@ export function TacticalRadar({
               }}
               className="btn-press text-xs font-medium px-2.5 py-1 rounded-sm border cursor-pointer"
               style={{
-                color: sideColor,
-                borderColor: sideBorder,
-                backgroundColor: sideTint,
+                color: hudColor,
+                borderColor: hudBorder,
+                backgroundColor: hudTint,
               }}
             >
               {t(UI_TEXT.resetSpot, lang)}
@@ -315,14 +342,24 @@ export function TacticalRadar({
         >
           <defs>
             <marker
-              id={markerId}
+              id="arrowhead-t"
               markerWidth="7"
               markerHeight="7"
               refX="5.5"
               refY="3.5"
               orient="auto"
             >
-              <polygon points="0 0, 7 3.5, 0 7" fill={sideColor} />
+              <polygon points="0 0, 7 3.5, 0 7" fill="#E8B931" />
+            </marker>
+            <marker
+              id="arrowhead-ct"
+              markerWidth="7"
+              markerHeight="7"
+              refX="5.5"
+              refY="3.5"
+              orient="auto"
+            >
+              <polygon points="0 0, 7 3.5, 0 7" fill="#58A6D8" />
             </marker>
           </defs>
 
@@ -409,6 +446,9 @@ export function TacticalRadar({
               const throwLabel = t(l.throwFrom, lang);
               const labelY = l.throwPos.y < 140 ? l.throwPos.y + 28 : l.throwPos.y - 26;
 
+              const itemColor = l.side === 'CT' ? '#58A6D8' : '#E8B931';
+              const itemMarker = l.side === 'CT' ? 'arrowhead-ct' : 'arrowhead-t';
+
               return (
                 <g key={`origin-${l.id}`}>
                   {seg && (
@@ -417,12 +457,12 @@ export function TacticalRadar({
                       y1={seg.y1}
                       x2={seg.x2}
                       y2={seg.y2}
-                      stroke={sideColor}
+                      stroke={itemColor}
                       strokeWidth={isHovered || isInstaExpanded ? 3.25 : 2.25}
                       strokeOpacity={isHovered || isInstaExpanded ? 1 : 0.85}
                       strokeDasharray="10 7"
                       strokeLinecap="round"
-                      markerEnd={`url(#${markerId})`}
+                      markerEnd={`url(#${itemMarker})`}
                       className="pointer-events-none radar-line-enter"
                     />
                   )}
@@ -449,7 +489,7 @@ export function TacticalRadar({
                         cy={l.throwPos.y}
                         r={isInsta ? 22 : 19}
                         fill="none"
-                        stroke={isInsta ? '#E8B931' : sideColor}
+                        stroke={isInsta ? '#E8B931' : itemColor}
                         strokeWidth={1.5}
                         strokeOpacity={0.65}
                       />
@@ -500,10 +540,10 @@ export function TacticalRadar({
                           cy={l.throwPos.y}
                           r={isHovered ? 14.5 : 12.5}
                           fill="#0C0C0B"
-                          stroke={sideColor}
+                          stroke={itemColor}
                           strokeWidth={isHovered ? 2.75 : 2}
                         />
-                        <circle cx={l.throwPos.x} cy={l.throwPos.y} r={4.25} fill={sideColor} />
+                        <circle cx={l.throwPos.x} cy={l.throwPos.y} r={4.25} fill={itemColor} />
                       </>
                     )}
 
@@ -609,6 +649,15 @@ export function TacticalRadar({
           {visibleClusters.map((cluster) => {
             const isSelected = selectedClusterKey === cluster.key;
             const isHovered = hoveredClusterKey === cluster.key;
+            const isMixed = cluster.hasT && cluster.hasCT;
+            const pinColor = cluster.hasCT && !cluster.hasT ? '#58A6D8' : '#E8B931';
+            const r = isSelected || isHovered ? 24 : 21.5;
+            const pr = 29;
+            const cx = cluster.x;
+            const cy = cluster.y;
+            const bx = cx + 17.5;
+            const by = cy - 17.5;
+            const br = isMixed ? 10.5 : 10;
 
             return (
               <g
@@ -627,31 +676,92 @@ export function TacticalRadar({
                 onMouseLeave={() => setHoveredClusterKey(null)}
                 className="cursor-pointer"
               >
-                {isSelected && (
-                  <circle
-                    cx={cluster.x}
-                    cy={cluster.y}
-                    r={29}
-                    fill="none"
-                    stroke={sideColor}
-                    strokeWidth={2}
-                    className="animate-ping-ring"
-                  />
-                )}
+                {isSelected &&
+                  (isMixed ? (
+                    <g className="animate-ping-ring">
+                      <path
+                        d={`M ${cx} ${cy - pr} A ${pr} ${pr} 0 0 0 ${cx} ${cy + pr}`}
+                        fill="none"
+                        stroke="#E8B931"
+                        strokeWidth={2}
+                      />
+                      <path
+                        d={`M ${cx} ${cy - pr} A ${pr} ${pr} 0 0 1 ${cx} ${cy + pr}`}
+                        fill="none"
+                        stroke="#58A6D8"
+                        strokeWidth={2}
+                      />
+                    </g>
+                  ) : (
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r={pr}
+                      fill="none"
+                      stroke={pinColor}
+                      strokeWidth={2}
+                      className="animate-ping-ring"
+                    />
+                  ))}
                 <g className="radar-pin-interactive">
-                  <circle
-                    cx={cluster.x}
-                    cy={cluster.y}
-                    r={isSelected || isHovered ? 24 : 21.5}
-                    fill="#0C0C0B"
-                    fillOpacity={0.94}
-                    stroke={sideColor}
-                    strokeWidth={isSelected || isHovered ? 2.5 : 1.85}
-                  />
+                  {isMixed ? (
+                    <>
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={r}
+                        fill="#0C0C0B"
+                        fillOpacity={0.95}
+                      />
+                      <path
+                        d={`M ${cx} ${cy - r} A ${r} ${r} 0 0 0 ${cx} ${cy + r} Z`}
+                        fill="#E8B931"
+                        fillOpacity={0.28}
+                      />
+                      <path
+                        d={`M ${cx} ${cy - r} A ${r} ${r} 0 0 1 ${cx} ${cy + r} Z`}
+                        fill="#58A6D8"
+                        fillOpacity={0.28}
+                      />
+                      <line
+                        x1={cx}
+                        y1={cy - r}
+                        x2={cx}
+                        y2={cy + r}
+                        stroke="#0C0C0B"
+                        strokeWidth={1.25}
+                        strokeOpacity={0.7}
+                      />
+                      <path
+                        d={`M ${cx} ${cy - r} A ${r} ${r} 0 0 0 ${cx} ${cy + r}`}
+                        fill="none"
+                        stroke="#E8B931"
+                        strokeWidth={isSelected || isHovered ? 3 : 2.5}
+                        strokeLinecap="butt"
+                      />
+                      <path
+                        d={`M ${cx} ${cy - r} A ${r} ${r} 0 0 1 ${cx} ${cy + r}`}
+                        fill="none"
+                        stroke="#58A6D8"
+                        strokeWidth={isSelected || isHovered ? 3 : 2.5}
+                        strokeLinecap="butt"
+                      />
+                    </>
+                  ) : (
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r={r}
+                      fill="#0C0C0B"
+                      fillOpacity={0.94}
+                      stroke={pinColor}
+                      strokeWidth={isSelected || isHovered ? 2.5 : 1.85}
+                    />
+                  )}
 
                   <svg
-                    x={cluster.x - 13}
-                    y={cluster.y - 13}
+                    x={cx - 13}
+                    y={cy - 13}
                     width="26"
                     height="26"
                     viewBox="0 0 24 24"
@@ -663,17 +773,38 @@ export function TacticalRadar({
 
                 {cluster.lineups.length > 1 && (
                   <g>
-                    <circle
-                      cx={cluster.x + 17.5}
-                      cy={cluster.y - 17.5}
-                      r={10}
-                      fill={sideColor}
-                      stroke="#0C0C0B"
-                      strokeWidth={2}
-                    />
+                    {isMixed ? (
+                      <>
+                        <path
+                          d={`M ${bx} ${by - br} A ${br} ${br} 0 0 0 ${bx} ${by + br} Z`}
+                          fill="#E8B931"
+                        />
+                        <path
+                          d={`M ${bx} ${by - br} A ${br} ${br} 0 0 1 ${bx} ${by + br} Z`}
+                          fill="#58A6D8"
+                        />
+                        <circle
+                          cx={bx}
+                          cy={by}
+                          r={br}
+                          fill="none"
+                          stroke="#0C0C0B"
+                          strokeWidth={2}
+                        />
+                      </>
+                    ) : (
+                      <circle
+                        cx={bx}
+                        cy={by}
+                        r={br}
+                        fill={pinColor}
+                        stroke="#0C0C0B"
+                        strokeWidth={2}
+                      />
+                    )}
                     <text
-                      x={cluster.x + 17.5}
-                      y={cluster.y - 16.5}
+                      x={bx}
+                      y={by + 1}
                       textAnchor="middle"
                       dominantBaseline="middle"
                       fill="#0C0C0B"

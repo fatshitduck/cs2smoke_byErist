@@ -147,49 +147,58 @@ export function MapSelector({
           {maps.map((map, idx) => {
             const counts = getMapCounts(map.id);
             return (
-              <button
+              <a
                 key={map.id}
-                type="button"
-                onClick={() => onSelectMap(map.id)}
+                href={`/${map.id}`}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+                    return;
+                  }
+                  e.preventDefault();
+                  onSelectMap(map.id);
+                }}
                 style={{ animationDelay: `${idx * 45}ms` }}
-                className="panel-enter btn-tactile group relative text-left rounded-md overflow-hidden bg-[#141413] border border-[#F3F1EC]/[0.08] hover:border-[#E8B931]/55 cursor-pointer flex flex-col h-[380px] sm:h-[400px]"
+                className="panel-enter map-card group relative text-left rounded-md overflow-hidden bg-[#141413] border border-[#F3F1EC]/[0.08] hover:border-[#E8B931]/55 cursor-pointer flex flex-col h-[380px] sm:h-[400px]"
               >
                 {/* Cover Photography */}
                 <div className="absolute inset-0 overflow-hidden">
                   <img
                     src={map.coverImage}
                     alt={`${map.name} CS2 Cover`}
-                    className="w-full h-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                    className="map-card-img w-full h-full object-cover object-center"
                   />
                   <div
                     className="absolute inset-0"
                     style={{
                       background:
-                        'linear-gradient(180deg, rgba(12,12,11,0.28) 0%, rgba(12,12,11,0.52) 45%, rgba(12,12,11,0.96) 100%)',
+                        'linear-gradient(180deg, rgba(12,12,11,0.18) 0%, rgba(12,12,11,0.48) 48%, rgba(12,12,11,0.96) 100%)',
                     }}
                   />
+                  <div className="map-card-scrim absolute inset-0" />
                 </div>
 
-                {/* Top Badge Row */}
-                <div className="relative z-10 flex items-center justify-between p-5">
-                  <span className="font-mono-tech text-xs font-medium px-2.5 py-1 rounded-sm bg-[#0C0C0B]/85 text-[#A6A29A] border border-[#F3F1EC]/[0.10]">
-                    {map.code}
-                  </span>
-                  <span className="font-mono-tech text-xs font-medium px-2.5 py-1 rounded-sm bg-[#0C0C0B]/85 text-[#F3F1EC] border border-[#F3F1EC]/[0.12]">
-                    {counts.total} lineups
+                {/* Centered Hover / Focus Showcase */}
+                <div className="map-card-center absolute inset-0 z-10 flex flex-col items-center justify-center gap-3.5 pb-12 px-5 pointer-events-none">
+                  <img
+                    src={map.iconImage}
+                    alt=""
+                    className="w-20 h-20 sm:w-24 sm:h-24 object-contain drop-shadow-[0_12px_28px_rgba(0,0,0,0.72)]"
+                  />
+                  <span className="font-display font-bold text-3xl sm:text-[34px] tracking-[-0.025em] text-[#F3F1EC] drop-shadow-[0_4px_16px_rgba(0,0,0,0.75)]">
+                    {map.name}
                   </span>
                 </div>
 
                 {/* Bottom Content */}
                 <div className="relative z-10 mt-auto p-5 space-y-4">
-                  <div className="flex items-center gap-3.5">
+                  <div className="map-card-rest-identity flex items-center gap-3.5">
                     <img
                       src={map.iconImage}
                       alt={`${map.name} Emblem`}
                       className="w-10 h-10 object-contain shrink-0"
                     />
                     <div className="min-w-0">
-                      <h2 className="font-display font-semibold text-2xl tracking-[-0.02em] text-[#F3F1EC] group-hover:text-[#E8B931] transition-colors leading-tight">
+                      <h2 className="font-display font-semibold text-2xl tracking-[-0.02em] text-[#F3F1EC] leading-tight">
                         {map.name}
                       </h2>
                       <p className="text-[13px] text-[#A6A29A] mt-1 line-clamp-2 leading-snug">
@@ -226,7 +235,7 @@ export function MapSelector({
                     </span>
                   </div>
                 </div>
-              </button>
+              </a>
             );
           })}
         </div>

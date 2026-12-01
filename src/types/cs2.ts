@@ -6,6 +6,8 @@ export type NadeType = 'smoke' | 'molly' | 'flash' | 'he';
 
 export type Side = 'T' | 'CT';
 
+export type SideFilter = Side | 'ALL';
+
 export type ThrowTechnique =
   | 'standing'
   | 'jumpthrow'

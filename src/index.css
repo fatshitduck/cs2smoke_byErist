@@ -386,3 +386,95 @@
     animation: none;
   }
 }
+
+/* Map Selector card hover & focus-visible showcase */
+.map-card {
+  transition: transform 220ms var(--ease-ui), border-color 220ms var(--ease-ui);
+}
+
+.map-card-scrim {
+  background-color: rgba(12, 12, 11, 0);
+  transition: background-color 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.map-card-img {
+  transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.map-card-center {
+  opacity: 0;
+  transition:
+    opacity 240ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.map-card-rest-identity {
+  opacity: 1;
+  transition:
+    opacity 190ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .map-card-center {
+    transform: scale(0.86) translateY(8px);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .map-card:hover .map-card-scrim {
+    background-color: rgba(12, 12, 11, 0.62);
+  }
+
+  .map-card:hover .map-card-center {
+    opacity: 1;
+  }
+
+  .map-card:hover .map-card-rest-identity {
+    opacity: 0;
+  }
+}
+
+.map-card:focus-visible .map-card-scrim {
+  background-color: rgba(12, 12, 11, 0.62);
+}
+
+.map-card:focus-visible .map-card-center {
+  opacity: 1;
+}
+
+.map-card:focus-visible .map-card-rest-identity {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @media (hover: hover) and (pointer: fine) {
+    .map-card:hover {
+      transform: translateY(-2px);
+    }
+
+    .map-card:hover .map-card-img {
+      transform: scale(1.06);
+    }
+
+    .map-card:hover .map-card-center {
+      transform: scale(1) translateY(0);
+    }
+
+    .map-card:hover .map-card-rest-identity {
+      transform: translateY(8px);
+    }
+  }
+
+  .map-card:focus-visible .map-card-img {
+    transform: scale(1.06);
+  }
+
+  .map-card:focus-visible .map-card-center {
+    transform: scale(1) translateY(0);
+  }
+
+  .map-card:focus-visible .map-card-rest-identity {
+    transform: translateY(8px);
+  }
+}

@@ -14,6 +14,7 @@ import type {
   MapId,
   NadeType,
   Side,
+  SideFilter,
   UserRole,
 } from './types/cs2';
 import {
@@ -40,6 +41,48 @@ import { AuthModal } from './components/AuthModal';
 
 const STORAGE_KEY = 'cs2smoke_lineups_v2';
 const MAPS_STORAGE_KEY = 'cs2smoke_maps_v1';
+const VALID_MAP_IDS: ReadonlySet<string> = new Set(['dust2', 'mirage', 'inferno']);
+
+interface AppRouteState {
+  mapId: MapId | null;
+  mode: 'radar' | 'edit';
+  lineupId: string | null;
+}
+
+function parseRouteFromLocation(validMapIds: ReadonlySet<string> = VALID_MAP_IDS): AppRouteState {
+  if (typeof window === 'undefined') {
+    return { mapId: null, mode: 'radar', lineupId: null };
+  }
+  const segments = window.location.pathname.split('/').filter(Boolean);
+  const candidateMap = segments[0]?.toLowerCase() ?? '';
+  if (!candidateMap || !validMapIds.has(candidateMap)) {
+    return { mapId: null, mode: 'radar', lineupId: null };
+  }
+  const mapId = candidateMap as MapId;
+  if (segments[1]?.toLowerCase() === 'edit') {
+    return { mapId, mode: 'edit', lineupId: null };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const lineupId = params.get('lineup')?.trim() || null;
+  return { mapId, mode: 'radar', lineupId };
+}
+
+function buildRouteUrl(
+  mapId: MapId | null,
+  mode: 'radar' | 'edit',
+  lineupId: string | null = null
+): string {
+  if (!mapId) {
+    return mode === 'edit' ? '/mirage/edit' : '/';
+  }
+  if (mode === 'edit') {
+    return `/${mapId}/edit`;
+  }
+  if (lineupId) {
+    return `/${mapId}?lineup=${encodeURIComponent(lineupId)}`;
+  }
+  return `/${mapId}`;
+}
 
 export function App() {
   const [lang, setLang] = useState<Lang>('vi');
@@ -87,20 +130,120 @@ export function App() {
   const [authHint, setAuthHint] = useState<string | null>(null);
   const openEditAfterAuthRef = useRef(false);
 
-  const [selectedMapId, setSelectedMapId] = useState<MapId | null>(null);
+  const initialRouteRef = useRef<AppRouteState | null>(null);
+  if (initialRouteRef.current === null) {
+    initialRouteRef.current = parseRouteFromLocation();
+  }
+  const initialRoute = initialRouteRef.current;
+
+  const [selectedMapId, setSelectedMapId] = useState<MapId | null>(initialRoute.mapId);
   const [mapDrawerOpen, setMapDrawerOpen] = useState(false);
-  const [mode, setMode] = useState<'radar' | 'edit'>('radar');
+  const [mode, setMode] = useState<'radar' | 'edit'>(initialRoute.mode);
   const [editingLineup, setEditingLineup] = useState<Lineup | null>(null);
   const [activeFloorId, setActiveFloorId] = useState<FloorId>('upper');
 
-  const [sideFilter, setSideFilter] = useState<Side>('T');
+  const [sideFilter, setSideFilter] = useState<SideFilter>('ALL');
   const [typeFilter, setTypeFilter] = useState<NadeType>('smoke');
   const [searchQuery, setSearchQuery] = useState('');
 
   const [selectedClusterKey, setSelectedClusterKey] = useState<string | null>(null);
   const [hoveredLineupId, setHoveredLineupId] = useState<string | null>(null);
-  const [activeModalLineup, setActiveModalLineup] = useState<Lineup | null>(null);
+  const [activeModalLineup, setActiveModalLineup] = useState<Lineup | null>(() =>
+    initialRoute.lineupId
+      ? lineups.find((l) => l.id === initialRoute.lineupId) ?? null
+      : null
+  );
   const [activeSpawnId, setActiveSpawnId] = useState<string | null>(null);
+  const pushedModalRef = useRef(false);
+
+  const mapsRef = useRef(maps);
+  mapsRef.current = maps;
+  const lineupsRef = useRef(lineups);
+  lineupsRef.current = lineups;
+  const backendModeRef = useRef(backendMode);
+  backendModeRef.current = backendMode;
+  const userRef = useRef(user);
+  userRef.current = user;
+  const langRef = useRef(lang);
+  langRef.current = lang;
+
+  const navigateTo = useCallback(
+    (
+      nextMapId: MapId | null,
+      nextMode: 'radar' | 'edit',
+      nextLineupId: string | null = null,
+      replace = false
+    ) => {
+      const targetUrl = buildRouteUrl(nextMapId, nextMode, nextLineupId);
+      const currentUrl = window.location.pathname + window.location.search;
+      if (targetUrl !== currentUrl) {
+        const statePayload: AppRouteState = {
+          mapId: nextMapId,
+          mode: nextMode,
+          lineupId: nextLineupId,
+        };
+        if (replace) {
+          window.history.replaceState(statePayload, '', targetUrl);
+        } else {
+          window.history.pushState(statePayload, '', targetUrl);
+        }
+      }
+      pushedModalRef.current = Boolean(nextLineupId && !replace);
+    },
+    []
+  );
+
+  // Anchor initial SPA history entry and listen to browser Back/Forward (popstate)
+  useEffect(() => {
+    const validIds = new Set(mapsRef.current.map((m) => m.id));
+    const parsed = parseRouteFromLocation(validIds);
+    const normalized = buildRouteUrl(parsed.mapId, parsed.mode, parsed.lineupId);
+    window.history.replaceState(parsed, '', normalized);
+
+    const onPopState = () => {
+      const ids = new Set(mapsRef.current.map((m) => m.id));
+      const route = parseRouteFromLocation(ids);
+      pushedModalRef.current = false;
+      setMapDrawerOpen(false);
+      setEditingLineup(null);
+      setSelectedClusterKey(null);
+      setHoveredLineupId(null);
+
+      if (route.mode === 'edit' && backendModeRef.current === 'd1' && !userRef.current) {
+        setSelectedMapId(route.mapId);
+        setMode('radar');
+        setActiveModalLineup(null);
+        setActiveSpawnId(null);
+        openEditAfterAuthRef.current = true;
+        setAuthHint(
+          langRef.current === 'vi'
+            ? 'Đăng nhập để đóng góp Lineup hoặc sử dụng quyền Admin.'
+            : 'Sign in to submit lineups or access Admin tools.'
+        );
+        setAuthModalOpen(true);
+        return;
+      }
+
+      setSelectedMapId(route.mapId);
+      if (route.mapId) {
+        const targetMap = mapsRef.current.find((m) => m.id === route.mapId);
+        setActiveFloorId(targetMap?.floors[0]?.id ?? 'upper');
+      }
+      setMode(route.mode);
+
+      if (route.lineupId) {
+        const found = lineupsRef.current.find((l) => l.id === route.lineupId) ?? null;
+        setActiveModalLineup(found);
+        setActiveSpawnId(null);
+      } else {
+        setActiveModalLineup(null);
+        setActiveSpawnId(null);
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   const applyBootstrap = useCallback((data: BootstrapPayload) => {
     setBackendMode('d1');
@@ -110,6 +253,23 @@ export function App() {
     setMySubmissions(data.mySubmissions);
     setPendingSubmissions(data.pendingSubmissions);
     setAdminUsers(data.adminUsers);
+
+    const parsed = parseRouteFromLocation(new Set(data.maps.map((m) => m.id)));
+    if (parsed.lineupId) {
+      const found = data.lineups.find((l) => l.id === parsed.lineupId) ?? null;
+      if (found) setActiveModalLineup(found);
+    }
+    if (parsed.mode === 'edit' && !data.user) {
+      setMode('radar');
+      setEditingLineup(null);
+      openEditAfterAuthRef.current = true;
+      setAuthHint(
+        langRef.current === 'vi'
+          ? 'Đăng nhập để đóng góp Lineup hoặc sử dụng quyền Admin.'
+          : 'Sign in to submit lineups or access Admin tools.'
+      );
+      setAuthModalOpen(true);
+    }
   }, []);
 
   const refreshFromServer = useCallback(async () => {
@@ -217,7 +377,7 @@ export function App() {
     return lineups.filter((l) => {
       if (l.mapId !== selectedMapId) return false;
       if (l.floorId !== activeFloorId) return false;
-      if (l.side !== sideFilter) return false;
+      if (sideFilter !== 'ALL' && l.side !== sideFilter) return false;
       if (q) {
         const hay = [
           l.title.vi,
@@ -265,12 +425,29 @@ export function App() {
     [baseFloorLineups, typeFilter]
   );
 
-  const handleOpenMap = (id: MapId) => {
+  const handleOpenMap = (id: MapId, nextMode: 'radar' | 'edit' = mode) => {
     const mapObj = maps.find((m) => m.id === id);
     setSelectedMapId(id);
     setActiveFloorId(mapObj?.floors[0]?.id ?? 'upper');
     setSelectedClusterKey(null);
     setHoveredLineupId(null);
+    setActiveModalLineup(null);
+    setActiveSpawnId(null);
+    pushedModalRef.current = false;
+    navigateTo(id, nextMode);
+  };
+
+  const handleGoHome = () => {
+    setMapDrawerOpen(false);
+    setMode('radar');
+    setSelectedMapId(null);
+    setEditingLineup(null);
+    setActiveModalLineup(null);
+    setActiveSpawnId(null);
+    setSelectedClusterKey(null);
+    setHoveredLineupId(null);
+    pushedModalRef.current = false;
+    navigateTo(null, 'radar');
   };
 
   const handleOpenEditTab = (targetLineup?: Lineup) => {
@@ -285,9 +462,13 @@ export function App() {
       return;
     }
 
+    let nextMapId = selectedMapId ?? 'mirage';
     if (targetLineup && (backendMode === 'local' || user?.role === 'admin')) {
+      nextMapId = targetLineup.mapId;
       setSelectedMapId(targetLineup.mapId);
-      setSideFilter(targetLineup.side);
+      if (sideFilter !== 'ALL') {
+        setSideFilter(targetLineup.side);
+      }
       setTypeFilter(targetLineup.type);
       setEditingLineup(targetLineup);
     } else if (!selectedMapId) {
@@ -295,7 +476,10 @@ export function App() {
       setEditingLineup(null);
     }
     setActiveModalLineup(null);
+    setActiveSpawnId(null);
+    pushedModalRef.current = false;
     setMode('edit');
+    navigateTo(nextMapId, 'edit');
   };
 
   const handleSaveLineup = async (saved: Lineup) => {
@@ -304,7 +488,9 @@ export function App() {
       await refreshFromServer();
       if (result.status === 'approved') {
         setSelectedMapId(result.lineup.mapId);
-        setSideFilter(result.lineup.side);
+        if (sideFilter !== 'ALL') {
+          setSideFilter(result.lineup.side);
+        }
         setTypeFilter(result.lineup.type);
       }
       return;
@@ -320,7 +506,9 @@ export function App() {
       return [saved, ...prev];
     });
     setSelectedMapId(saved.mapId);
-    setSideFilter(saved.side);
+    if (sideFilter !== 'ALL') {
+      setSideFilter(saved.side);
+    }
     setTypeFilter(saved.type);
   };
 
@@ -404,14 +592,38 @@ export function App() {
     if (!nextUser && mode === 'edit') {
       setMode('radar');
       setEditingLineup(null);
+      navigateTo(selectedMapId, 'radar', null, true);
       return;
     }
     if (shouldOpenEdit && nextUser) {
-      if (!selectedMapId) setSelectedMapId('mirage');
+      const targetMap = selectedMapId ?? 'mirage';
+      if (!selectedMapId) setSelectedMapId(targetMap);
       setEditingLineup(null);
       setMode('edit');
+      navigateTo(targetMap, 'edit');
     }
   };
+
+  useEffect(() => {
+    if (activeModalLineup) {
+      document.title = `${t(activeModalLineup.title, lang)} — cs2smoke.ggff.net`;
+      return;
+    }
+    if (!currentMap && mode === 'radar') {
+      document.title = 'cs2smoke.ggff.net — CS2 Nade Lineups & Official Radar';
+      return;
+    }
+    const mapTitle = currentMap?.name ?? 'Mirage';
+    const suffix =
+      mode === 'edit'
+        ? backendMode === 'd1'
+          ? user?.role === 'admin'
+            ? 'Admin'
+            : t(UI_TEXT.submitTab, lang)
+          : 'Edit'
+        : 'Radar';
+    document.title = `${mapTitle} (${suffix}) — cs2smoke.ggff.net`;
+  }, [activeModalLineup, currentMap, mode, lang, backendMode, user]);
 
   const editorRole: 'local' | 'user' | 'admin' =
     backendMode === 'local' ? 'local' : user?.role === 'admin' ? 'admin' : 'user';
@@ -428,8 +640,10 @@ export function App() {
           pendingCount={pendingSubmissions.length}
           onToggleLang={() => setLang((l) => (l === 'vi' ? 'en' : 'vi'))}
           onSelectMap={(id) => {
-            handleOpenMap(id);
+            setSideFilter('ALL');
+            setTypeFilter('smoke');
             setMode('radar');
+            handleOpenMap(id, 'radar');
           }}
           onOpenEdit={() => handleOpenEditTab()}
           onOpenAuth={() => {
@@ -495,12 +709,20 @@ export function App() {
               <span>{t(UI_TEXT.switchMap, lang)}</span>
             </button>
 
-            <div className="hidden md:flex items-center gap-2 pl-3 border-l border-[#F3F1EC]/[0.08]">
+            <a
+              href="/"
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                handleGoHome();
+              }}
+              className="hidden md:flex items-center gap-2 pl-3 border-l border-[#F3F1EC]/[0.08] hover:opacity-85 transition-opacity"
+            >
               <BrandLogo className="w-5 h-5" />
               <span className="font-display font-semibold text-sm tracking-[-0.015em] text-[#F3F1EC]">
                 cs2smoke<span className="text-[#827E77] font-normal">.ggff.net</span>
               </span>
-            </div>
+            </a>
           </div>
 
           {/* Center: Quick Map Switcher (lg+) + Sliding Segmented Mode Tabs */}
@@ -513,7 +735,7 @@ export function App() {
                     <button
                       key={m.id}
                       type="button"
-                      onClick={() => handleOpenMap(m.id)}
+                      onClick={() => handleOpenMap(m.id, 'radar')}
                       className={`btn-press flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap border cursor-pointer ${
                         active
                           ? 'bg-[#1D1C1A] text-[#F3F1EC] border-[#E8B931]/55'
@@ -541,6 +763,7 @@ export function App() {
                 onClick={() => {
                   setMode('radar');
                   setEditingLineup(null);
+                  navigateTo(activeMap.id, 'radar');
                 }}
                 aria-pressed={mode === 'radar'}
                 className={`relative z-10 btn-press inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-sm text-xs font-medium transition-colors cursor-pointer ${
@@ -658,7 +881,7 @@ export function App() {
               maps={maps}
               lineups={lineups}
               initialMapId={activeMap.id}
-              initialSide={sideFilter}
+              initialSide={sideFilter === 'ALL' ? 'T' : sideFilter}
               initialType={typeFilter}
               editingLineup={editingLineup}
               sourceSyncStatus={sourceSyncStatus}
@@ -720,6 +943,7 @@ export function App() {
               onSelectLineup={(l, spawnId) => {
                 setActiveSpawnId(spawnId ?? null);
                 setActiveModalLineup(l);
+                navigateTo(activeMap.id, 'radar', l.id);
               }}
               onHoverLineup={setHoveredLineupId}
             />
@@ -734,13 +958,9 @@ export function App() {
         activeMapId={activeMap.id}
         lang={lang}
         onSelectMap={(id) => {
-          handleOpenMap(id);
+          handleOpenMap(id, mode);
         }}
-        onGoHome={() => {
-          setMode('radar');
-          setSelectedMapId(null);
-          setEditingLineup(null);
-        }}
+        onGoHome={handleGoHome}
         onClose={() => setMapDrawerOpen(false)}
       />
 
@@ -750,8 +970,16 @@ export function App() {
           lang={lang}
           initialSpawnId={activeSpawnId}
           onClose={() => {
+            if (pushedModalRef.current) {
+              pushedModalRef.current = false;
+              window.history.back();
+              return;
+            }
             setActiveModalLineup(null);
             setActiveSpawnId(null);
+            if (window.location.search.includes('lineup=')) {
+              navigateTo(activeMap.id, 'radar', null, true);
+            }
           }}
           onEdit={
             mode === 'radar' && (backendMode === 'local' || user?.role === 'admin')

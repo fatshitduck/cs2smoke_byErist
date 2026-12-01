@@ -1,16 +1,16 @@
-import type { Cs2MapInfo, Lang, NadeType, Side } from '../types/cs2';
+import type { Cs2MapInfo, Lang, NadeType, Side, SideFilter } from '../types/cs2';
 import { NADE_LABELS, UI_TEXT, t } from '../data/i18n';
 import { NadeIcon } from './NadeIcon';
 
 interface UtilitySidebarProps {
   map: Cs2MapInfo;
   lang: Lang;
-  sideFilter: Side;
+  sideFilter: SideFilter;
   typeFilter: NadeType;
   utilityCounts: Record<NadeType, number>;
   sideCounts?: Record<Side, number>;
   totalMatchingCount: number;
-  onChangeSide: (side: Side) => void;
+  onChangeSide: (side: SideFilter) => void;
   onChangeType: (type: NadeType) => void;
 }
 
@@ -27,9 +27,14 @@ export function UtilitySidebar({
   onChangeSide,
   onChangeType,
 }: UtilitySidebarProps) {
-  const sideAccent = sideFilter === 'CT' ? '#58A6D8' : '#E8B931';
+  const sideAccent =
+    sideFilter === 'CT' ? '#58A6D8' : sideFilter === 'T' ? '#E8B931' : '#F3F1EC';
   const sideBorder =
-    sideFilter === 'CT' ? 'rgba(88, 166, 216, 0.45)' : 'rgba(232, 185, 49, 0.45)';
+    sideFilter === 'CT'
+      ? 'rgba(88, 166, 216, 0.45)'
+      : sideFilter === 'T'
+      ? 'rgba(232, 185, 49, 0.45)'
+      : 'rgba(243, 241, 236, 0.16)';
 
   return (
     <aside className="panel-enter w-full md:w-[256px] lg:w-[276px] shrink-0 md:sticky md:top-[72px] self-start flex flex-col bg-[#141413] border border-[#F3F1EC]/[0.08] rounded-md overflow-hidden">
@@ -64,29 +69,54 @@ export function UtilitySidebar({
 
       {/* Controls Section */}
       <div className="p-4 space-y-5">
-        {/* Sliding CS2 CT / T Faction Switch */}
+        {/* CS2 T / CT Filter (All Sides by default) */}
         <div className="space-y-2">
-          <div className="text-xs font-medium text-[#A6A29A]">
-            {t(UI_TEXT.sideLabel, lang)}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-[#A6A29A]">
+              {t(UI_TEXT.sideLabel, lang)}
+            </span>
+            <button
+              type="button"
+              onClick={() => onChangeSide('ALL')}
+              aria-pressed={sideFilter === 'ALL'}
+              className={`btn-press inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm text-[11px] font-medium border cursor-pointer ${
+                sideFilter === 'ALL'
+                  ? 'bg-[#1D1C1A] text-[#F3F1EC] border-[#F3F1EC]/25'
+                  : 'bg-transparent text-[#827E77] border-transparent hover:text-[#F3F1EC] hover:bg-[#10100F]'
+              }`}
+            >
+              <span
+                className="w-2.5 h-2.5 rounded-full shrink-0"
+                style={{
+                  background: 'linear-gradient(90deg, #E8B931 50%, #58A6D8 50%)',
+                }}
+                aria-hidden="true"
+              />
+              <span>{lang === 'vi' ? 'Tất cả' : 'All'}</span>
+            </button>
           </div>
           <div className="relative grid grid-cols-2 p-0.5 rounded-md bg-[#10100F] border border-[#F3F1EC]/[0.08]">
             <span
               aria-hidden="true"
               className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-sm border transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                sideFilter === 'CT'
-                  ? 'translate-x-full bg-[#58A6D8]/[0.12] border-[#58A6D8]/55'
-                  : 'translate-x-0 bg-[#E8B931]/[0.12] border-[#E8B931]/55'
+                sideFilter === 'ALL'
+                  ? 'opacity-0 scale-95 border-transparent'
+                  : sideFilter === 'CT'
+                  ? 'opacity-100 translate-x-full bg-[#58A6D8]/[0.12] border-[#58A6D8]/55'
+                  : 'opacity-100 translate-x-0 bg-[#E8B931]/[0.12] border-[#E8B931]/55'
               }`}
             />
 
             <button
               type="button"
-              onClick={() => onChangeSide('T')}
+              onClick={() => onChangeSide(sideFilter === 'T' ? 'ALL' : 'T')}
               aria-pressed={sideFilter === 'T'}
               className={`relative z-10 btn-press flex items-center justify-center gap-1.5 py-2 px-2 rounded-sm text-xs font-semibold cursor-pointer ${
                 sideFilter === 'T'
                   ? 'text-[#E8B931]'
-                  : 'text-[#A6A29A] hover:text-[#F3F1EC]'
+                  : sideFilter === 'ALL'
+                  ? 'text-[#D8D4CC] hover:text-[#E8B931]'
+                  : 'text-[#827E77] hover:text-[#F3F1EC]'
               }`}
             >
               <img
@@ -104,12 +134,14 @@ export function UtilitySidebar({
 
             <button
               type="button"
-              onClick={() => onChangeSide('CT')}
+              onClick={() => onChangeSide(sideFilter === 'CT' ? 'ALL' : 'CT')}
               aria-pressed={sideFilter === 'CT'}
               className={`relative z-10 btn-press flex items-center justify-center gap-1.5 py-2 px-2 rounded-sm text-xs font-semibold cursor-pointer ${
                 sideFilter === 'CT'
                   ? 'text-[#58A6D8]'
-                  : 'text-[#A6A29A] hover:text-[#F3F1EC]'
+                  : sideFilter === 'ALL'
+                  ? 'text-[#D8D4CC] hover:text-[#58A6D8]'
+                  : 'text-[#827E77] hover:text-[#F3F1EC]'
               }`}
             >
               <img
