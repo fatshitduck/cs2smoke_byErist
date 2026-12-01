@@ -1,9 +1,33 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Globe, Map as MapIcon, Pencil, Search } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Globe, LogIn, Map as MapIcon, Pencil, Search, Send, Shield, User as UserIcon } from 'lucide-react';
 import { CS2_MAPS } from './data/maps';
 import { DEFAULT_LINEUPS } from './data/lineups';
 import { UI_TEXT, t } from './data/i18n';
-import type { Cs2MapInfo, FloorId, Lang, Lineup, MapId, NadeType, Side } from './types/cs2';
+import type {
+  AdminUserSummary,
+  AuthUser,
+  Cs2MapInfo,
+  FloorId,
+  Lang,
+  Lineup,
+  LineupSubmission,
+  MapId,
+  NadeType,
+  Side,
+  UserRole,
+} from './types/cs2';
+import {
+  apiApproveSubmission,
+  apiDeleteLineup,
+  apiImportLineups,
+  apiRejectSubmission,
+  apiResetDefaults,
+  apiSaveLineup,
+  apiSaveMaps,
+  apiSetUserRole,
+  fetchBootstrap,
+  type BootstrapPayload,
+} from './utils/api';
 import { BrandLogo } from './components/NadeIcon';
 import { MapSelector } from './components/MapSelector';
 import { MapDrawer } from './components/MapDrawer';
@@ -11,6 +35,7 @@ import { UtilitySidebar } from './components/UtilitySidebar';
 import { TacticalRadar } from './components/TacticalRadar';
 import { LineupModal } from './components/LineupModal';
 import { LineupEditor } from './components/LineupEditor';
+import { AuthModal } from './components/AuthModal';
 
 const STORAGE_KEY = 'cs2smoke_lineups_v2';
 const MAPS_STORAGE_KEY = 'cs2smoke_maps_v1';
@@ -50,6 +75,16 @@ export function App() {
   const [sourceSyncStatus, setSourceSyncStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const didMountLineupsRef = useRef(false);
   const didMountMapsRef = useRef(false);
+  const dirtyMapsForD1Ref = useRef(false);
+
+  const [backendMode, setBackendMode] = useState<'local' | 'd1'>('local');
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [mySubmissions, setMySubmissions] = useState<LineupSubmission[]>([]);
+  const [pendingSubmissions, setPendingSubmissions] = useState<LineupSubmission[]>([]);
+  const [adminUsers, setAdminUsers] = useState<AdminUserSummary[]>([]);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authHint, setAuthHint] = useState<string | null>(null);
+  const openEditAfterAuthRef = useRef(false);
 
   const [selectedMapId, setSelectedMapId] = useState<MapId | null>(null);
   const [mapDrawerOpen, setMapDrawerOpen] = useState(false);
@@ -66,7 +101,36 @@ export function App() {
   const [activeModalLineup, setActiveModalLineup] = useState<Lineup | null>(null);
   const [activeSpawnId, setActiveSpawnId] = useState<string | null>(null);
 
+  const applyBootstrap = useCallback((data: BootstrapPayload) => {
+    setBackendMode('d1');
+    setUser(data.user);
+    setMaps(data.maps);
+    setLineups(data.lineups);
+    setMySubmissions(data.mySubmissions);
+    setPendingSubmissions(data.pendingSubmissions);
+    setAdminUsers(data.adminUsers);
+  }, []);
+
+  const refreshFromServer = useCallback(async () => {
+    const data = await fetchBootstrap();
+    if (!data) return null;
+    applyBootstrap(data);
+    return data;
+  }, [applyBootstrap]);
+
   useEffect(() => {
+    let cancelled = false;
+    fetchBootstrap().then((data) => {
+      if (cancelled || !data) return;
+      applyBootstrap(data);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [applyBootstrap]);
+
+  useEffect(() => {
+    if (backendMode === 'd1') return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(lineups));
     } catch {
@@ -94,9 +158,24 @@ export function App() {
     }, 350);
 
     return () => window.clearTimeout(timer);
-  }, [lineups]);
+  }, [lineups, backendMode]);
 
   useEffect(() => {
+    if (backendMode === 'd1') {
+      if (!dirtyMapsForD1Ref.current) return;
+      setSourceSyncStatus('saving');
+      const timer = window.setTimeout(async () => {
+        try {
+          await apiSaveMaps(maps);
+          dirtyMapsForD1Ref.current = false;
+          setSourceSyncStatus('saved');
+        } catch {
+          setSourceSyncStatus('error');
+        }
+      }, 450);
+      return () => window.clearTimeout(timer);
+    }
+
     try {
       localStorage.setItem(MAPS_STORAGE_KEY, JSON.stringify(maps));
     } catch {
@@ -124,7 +203,7 @@ export function App() {
     }, 350);
 
     return () => window.clearTimeout(timer);
-  }, [maps]);
+  }, [maps, backendMode]);
 
   const currentMap = useMemo(
     () => maps.find((m) => m.id === selectedMapId) ?? null,
@@ -183,7 +262,18 @@ export function App() {
   };
 
   const handleOpenEditTab = (targetLineup?: Lineup) => {
-    if (targetLineup) {
+    if (backendMode === 'd1' && !user) {
+      openEditAfterAuthRef.current = true;
+      setAuthHint(
+        lang === 'vi'
+          ? 'Đăng nhập để đóng góp Lineup hoặc sử dụng quyền Admin.'
+          : 'Sign in to submit lineups or access Admin tools.'
+      );
+      setAuthModalOpen(true);
+      return;
+    }
+
+    if (targetLineup && (backendMode === 'local' || user?.role === 'admin')) {
       setSelectedMapId(targetLineup.mapId);
       setSideFilter(targetLineup.side);
       setTypeFilter(targetLineup.type);
@@ -196,7 +286,18 @@ export function App() {
     setMode('edit');
   };
 
-  const handleSaveLineup = (saved: Lineup) => {
+  const handleSaveLineup = async (saved: Lineup) => {
+    if (backendMode === 'd1') {
+      const result = await apiSaveLineup(saved);
+      await refreshFromServer();
+      if (result.status === 'approved') {
+        setSelectedMapId(result.lineup.mapId);
+        setSideFilter(result.lineup.side);
+        setTypeFilter(result.lineup.type);
+      }
+      return;
+    }
+
     setLineups((prev) => {
       const idx = prev.findIndex((item) => item.id === saved.id);
       if (idx >= 0) {
@@ -211,24 +312,123 @@ export function App() {
     setTypeFilter(saved.type);
   };
 
-  const handleDeleteLineup = (id: string) => {
+  const handleDeleteLineup = async (id: string) => {
+    if (backendMode === 'd1') {
+      await apiDeleteLineup(id);
+      await refreshFromServer();
+      if (activeModalLineup?.id === id) setActiveModalLineup(null);
+      return;
+    }
     setLineups((prev) => prev.filter((item) => item.id !== id));
     if (activeModalLineup?.id === id) setActiveModalLineup(null);
   };
 
+  const handleImportLineups = async (imported: Lineup[]) => {
+    if (backendMode === 'd1') {
+      await apiImportLineups(imported);
+      await refreshFromServer();
+      return;
+    }
+    setLineups(imported);
+  };
+
+  const handleResetDefaults = async () => {
+    if (backendMode === 'd1') {
+      await apiResetDefaults('lineups');
+      await refreshFromServer();
+      return;
+    }
+    setLineups(DEFAULT_LINEUPS);
+  };
+
+  const handleUpdateMaps = (updater: (prev: Cs2MapInfo[]) => Cs2MapInfo[]) => {
+    if (backendMode === 'd1') {
+      dirtyMapsForD1Ref.current = true;
+    }
+    setMaps(updater);
+  };
+
+  const handleResetDefaultMaps = async () => {
+    if (backendMode === 'd1') {
+      dirtyMapsForD1Ref.current = false;
+      await apiResetDefaults('maps');
+      await refreshFromServer();
+      return;
+    }
+    setMaps(CS2_MAPS);
+  };
+
+  const handleApproveSubmission = async (id: string, edited?: Lineup) => {
+    await apiApproveSubmission(id, edited);
+    await refreshFromServer();
+  };
+
+  const handleRejectSubmission = async (id: string) => {
+    await apiRejectSubmission(id);
+    await refreshFromServer();
+  };
+
+  const handleChangeUserRole = async (userId: string, role: UserRole) => {
+    await apiSetUserRole(userId, role);
+    await refreshFromServer();
+  };
+
+  const handleAuthChanged = async (nextUser: AuthUser | null) => {
+    const shouldOpenEdit = openEditAfterAuthRef.current && Boolean(nextUser);
+    openEditAfterAuthRef.current = false;
+    setAuthHint(null);
+    await refreshFromServer();
+    if (!nextUser && mode === 'edit') {
+      setMode('radar');
+      setEditingLineup(null);
+      return;
+    }
+    if (shouldOpenEdit && nextUser) {
+      if (!selectedMapId) setSelectedMapId('mirage');
+      setEditingLineup(null);
+      setMode('edit');
+    }
+  };
+
+  const editorRole: 'local' | 'user' | 'admin' =
+    backendMode === 'local' ? 'local' : user?.role === 'admin' ? 'admin' : 'user';
+
   if (!currentMap && mode === 'radar') {
     return (
-      <MapSelector
-        maps={maps}
-        lineups={lineups}
-        lang={lang}
-        onToggleLang={() => setLang((l) => (l === 'vi' ? 'en' : 'vi'))}
-        onSelectMap={(id) => {
-          handleOpenMap(id);
-          setMode('radar');
-        }}
-        onOpenEdit={() => handleOpenEditTab()}
-      />
+      <>
+        <MapSelector
+          maps={maps}
+          lineups={lineups}
+          lang={lang}
+          user={user}
+          backendMode={backendMode}
+          pendingCount={pendingSubmissions.length}
+          onToggleLang={() => setLang((l) => (l === 'vi' ? 'en' : 'vi'))}
+          onSelectMap={(id) => {
+            handleOpenMap(id);
+            setMode('radar');
+          }}
+          onOpenEdit={() => handleOpenEditTab()}
+          onOpenAuth={() => {
+            openEditAfterAuthRef.current = false;
+            setAuthHint(null);
+            setAuthModalOpen(true);
+          }}
+        />
+        {authModalOpen && backendMode === 'd1' && (
+          <AuthModal
+            lang={lang}
+            user={user}
+            hintMessage={authHint}
+            onClose={() => {
+              openEditAfterAuthRef.current = false;
+              setAuthHint(null);
+              setAuthModalOpen(false);
+            }}
+            onAuthChanged={handleAuthChanged}
+          />
+        )}
+      </>
     );
   }
 
@@ -329,19 +529,35 @@ export function App() {
               </button>
               <button
                 type="button"
-                onClick={() => setMode('edit')}
+                onClick={() => handleOpenEditTab()}
                 aria-pressed={mode === 'edit'}
                 className={`relative z-10 btn-press inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-sm text-xs font-medium transition-colors cursor-pointer ${
                   mode === 'edit' ? 'text-[#E8B931]' : 'text-[#A6A29A] hover:text-[#F3F1EC]'
                 }`}
               >
-                <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
-                <span>{t(UI_TEXT.editTab, lang)}</span>
+                {backendMode === 'd1' && user?.role !== 'admin' ? (
+                  <>
+                    <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    <span>{t(UI_TEXT.submitTab, lang)}</span>
+                  </>
+                ) : (
+                  <>
+                    <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    <span>
+                      {backendMode === 'd1' ? t(UI_TEXT.adminTab, lang) : t(UI_TEXT.editTab, lang)}
+                    </span>
+                    {backendMode === 'd1' && pendingSubmissions.length > 0 && (
+                      <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono-tech font-bold bg-[#E8B931] text-[#0C0C0B] leading-tight">
+                        {pendingSubmissions.length}
+                      </span>
+                    )}
+                  </>
+                )}
               </button>
             </div>
           </div>
 
-          {/* Right: Search (in Radar mode) + Language Toggle */}
+          {/* Right: Search (in Radar mode) + Auth + Language Toggle */}
           <div className="flex items-center gap-2 shrink-0">
             {mode === 'radar' && (
               <div className="relative hidden sm:block w-48 lg:w-60">
@@ -357,6 +573,43 @@ export function App() {
                   className="w-full bg-[#141413] border border-[#F3F1EC]/[0.08] focus:border-[#E8B931]/60 rounded-md pl-8 pr-2.5 py-1.5 text-base sm:text-xs text-[#F3F1EC] placeholder:text-[#827E77] transition-colors"
                 />
               </div>
+            )}
+
+            {backendMode === 'd1' && (
+              <button
+                type="button"
+                onClick={() => {
+                  openEditAfterAuthRef.current = false;
+                  setAuthHint(null);
+                  setAuthModalOpen(true);
+                }}
+                className="btn-press inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-[#141413] hover:bg-[#1D1C1A] text-[#F3F1EC] border border-[#F3F1EC]/[0.10] hover:border-[#F3F1EC]/[0.20] cursor-pointer"
+              >
+                {user ? (
+                  <>
+                    {user.role === 'admin' ? (
+                      <Shield className="w-3.5 h-3.5 text-[#E5A93C]" strokeWidth={1.75} />
+                    ) : (
+                      <UserIcon className="w-3.5 h-3.5 text-[#5BB8F0]" strokeWidth={1.75} />
+                    )}
+                    <span className="max-w-[96px] truncate hidden sm:inline">{user.username}</span>
+                    <span
+                      className={`text-[9px] font-mono-tech uppercase px-1.5 py-0.5 rounded ${
+                        user.role === 'admin'
+                          ? 'bg-[#E5A93C]/15 text-[#E5A93C]'
+                          : 'bg-[#5BB8F0]/15 text-[#5BB8F0]'
+                      }`}
+                    >
+                      {user.role === 'admin' ? 'ADMIN' : 'USER'}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <LogIn className="w-3.5 h-3.5 text-[#A6A29A]" strokeWidth={1.75} />
+                    <span>{t(UI_TEXT.signIn, lang)}</span>
+                  </>
+                )}
+              </button>
             )}
 
             <button
@@ -386,12 +639,20 @@ export function App() {
               initialType={typeFilter}
               editingLineup={editingLineup}
               sourceSyncStatus={sourceSyncStatus}
+              editorRole={editorRole}
+              currentUserId={user?.id}
+              mySubmissions={mySubmissions}
+              pendingSubmissions={pendingSubmissions}
+              adminUsers={adminUsers}
               onSaveLineup={handleSaveLineup}
               onDeleteLineup={handleDeleteLineup}
-              onImportLineups={(imported) => setLineups(imported)}
-              onResetDefaults={() => setLineups(DEFAULT_LINEUPS)}
-              onUpdateMaps={setMaps}
-              onResetDefaultMaps={() => setMaps(CS2_MAPS)}
+              onImportLineups={handleImportLineups}
+              onResetDefaults={handleResetDefaults}
+              onUpdateMaps={handleUpdateMaps}
+              onResetDefaultMaps={handleResetDefaultMaps}
+              onApproveSubmission={handleApproveSubmission}
+              onRejectSubmission={handleRejectSubmission}
+              onChangeUserRole={handleChangeUserRole}
               onPreviewLineup={(draft) => setActiveModalLineup(draft)}
               onClearEditing={() => setEditingLineup(null)}
             />
@@ -467,7 +728,25 @@ export function App() {
             setActiveModalLineup(null);
             setActiveSpawnId(null);
           }}
-          onEdit={mode === 'radar' ? (l) => handleOpenEditTab(l) : undefined}
+          onEdit={
+            mode === 'radar' && (backendMode === 'local' || user?.role === 'admin')
+              ? (l) => handleOpenEditTab(l)
+              : undefined
+          }
+        />
+      )}
+
+      {authModalOpen && backendMode === 'd1' && (
+        <AuthModal
+          lang={lang}
+          user={user}
+          hintMessage={authHint}
+          onClose={() => {
+            openEditAfterAuthRef.current = false;
+            setAuthHint(null);
+            setAuthModalOpen(false);
+          }}
+          onAuthChanged={handleAuthChanged}
         />
       )}
     </div>

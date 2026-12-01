@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Cloudflare Workers local secrets & local D1 SQLite state
+.dev.vars
+.wrangler

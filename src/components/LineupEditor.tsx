@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type MouseEvent
 import {
   ArrowLeft,
   Check,
+  CheckCircle2,
+  Clock,
   Copy,
   Crosshair,
   Download,
@@ -16,26 +18,33 @@ import {
   Plus,
   RotateCcw,
   Save,
+  Send,
+  Shield,
   Sparkles,
   Trash2,
   Upload,
+  Users,
   Video,
   X,
+  XCircle,
 } from 'lucide-react';
-import { DIFFICULTY_LABELS, NADE_LABELS, TECHNIQUE_LABELS, t } from '../data/i18n';
+import { DIFFICULTY_LABELS, NADE_LABELS, TECHNIQUE_LABELS, UI_TEXT, t } from '../data/i18n';
 import type {
+  AdminUserSummary,
   Cs2MapInfo,
   Difficulty,
   GuideImage,
   InstaSpawnVariant,
   Lang,
   Lineup,
+  LineupSubmission,
   MapId,
   NadeType,
   Point2D,
   RadarCallout,
   Side,
   ThrowTechnique,
+  UserRole,
 } from '../types/cs2';
 import { compressImageFile, parseVideoSource } from '../utils/media';
 import { saveLocalVideo } from '../utils/videoStore';
@@ -50,12 +59,20 @@ interface LineupEditorProps {
   initialType: NadeType;
   editingLineup: Lineup | null;
   sourceSyncStatus?: 'idle' | 'saving' | 'saved' | 'error';
-  onSaveLineup: (lineup: Lineup) => void;
-  onDeleteLineup: (id: string) => void;
-  onImportLineups: (imported: Lineup[]) => void;
-  onResetDefaults: () => void;
+  editorRole?: 'local' | 'user' | 'admin';
+  currentUserId?: string;
+  mySubmissions?: LineupSubmission[];
+  pendingSubmissions?: LineupSubmission[];
+  adminUsers?: AdminUserSummary[];
+  onSaveLineup: (lineup: Lineup) => Promise<void> | void;
+  onDeleteLineup: (id: string) => Promise<void> | void;
+  onImportLineups: (imported: Lineup[]) => Promise<void> | void;
+  onResetDefaults: () => Promise<void> | void;
   onUpdateMaps: (updater: (prev: Cs2MapInfo[]) => Cs2MapInfo[]) => void;
-  onResetDefaultMaps: () => void;
+  onResetDefaultMaps: () => Promise<void> | void;
+  onApproveSubmission?: (id: string, edited?: Lineup) => Promise<void>;
+  onRejectSubmission?: (id: string) => Promise<void>;
+  onChangeUserRole?: (userId: string, role: UserRole) => Promise<void>;
   onPreviewLineup: (draft: Lineup) => void;
   onClearEditing: () => void;
 }
@@ -248,16 +265,24 @@ export function LineupEditor({
   initialType,
   editingLineup,
   sourceSyncStatus = 'idle',
+  editorRole = 'local',
+  currentUserId,
+  mySubmissions = [],
+  pendingSubmissions = [],
+  adminUsers = [],
   onSaveLineup,
   onDeleteLineup,
   onImportLineups,
   onResetDefaults,
   onUpdateMaps,
   onResetDefaultMaps,
+  onApproveSubmission,
+  onRejectSubmission,
+  onChangeUserRole,
   onPreviewLineup,
   onClearEditing,
 }: LineupEditorProps) {
-  const [editorTab, setEditorTab] = useState<'lineups' | 'callouts'>('lineups');
+  const [editorTab, setEditorTab] = useState<'lineups' | 'callouts' | 'pending' | 'users'>('lineups');
   const [selectedCalloutIdx, setSelectedCalloutIdx] = useState<number | null>(null);
   const [addingCalloutMode, setAddingCalloutMode] = useState(false);
   const [draggingCalloutIdx, setDraggingCalloutIdx] = useState<number | null>(null);
@@ -289,7 +314,17 @@ export function LineupEditor({
   const [savedNotice, setSavedNotice] = useState(false);
   const [copiedJson, setCopiedJson] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [approvingSubmissionId, setApprovingSubmissionId] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [busyActionId, setBusyActionId] = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (editorRole === 'user' && editorTab !== 'lineups') {
+      setEditorTab('lineups');
+      setAddingCalloutMode(false);
+    }
+  }, [editorRole, editorTab]);
 
   // Escape closes topmost wizard dialog without dismissing an underlying preview modal's own handler
   useEffect(() => {
@@ -298,6 +333,7 @@ export function LineupEditor({
       if (e.key !== 'Escape') return;
       if (document.querySelectorAll('[role="dialog"]').length > 1) return;
       onClearEditing();
+      setApprovingSubmissionId(null);
       setWizardStep('idle');
     };
     window.addEventListener('keydown', onKeyDown);
@@ -596,6 +632,7 @@ export function LineupEditor({
 
   const handleStartWizard = () => {
     onClearEditing();
+    setApprovingSubmissionId(null);
     setDraft(createEmptyDraft(draft.mapId, draft.side, viewType));
     setStatusError(null);
     setWizardStep('pick-utility');
@@ -655,15 +692,54 @@ export function LineupEditor({
     }));
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    const built = buildFinalLineup();
-    onSaveLineup(built);
-    setViewType(built.type);
-    onClearEditing();
-    setWizardStep('idle');
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2400);
+    if (submitting) return;
+    setStatusError(null);
+    setSubmitting(true);
+    try {
+      const built = buildFinalLineup();
+      if (approvingSubmissionId && onApproveSubmission) {
+        await onApproveSubmission(approvingSubmissionId, built);
+        setApprovingSubmissionId(null);
+      } else {
+        await onSaveLineup(built);
+      }
+      setViewType(built.type);
+      onClearEditing();
+      setWizardStep('idle');
+      setSavedNotice(true);
+      setTimeout(() => setSavedNotice(false), 2400);
+    } catch (err) {
+      setStatusError(
+        err instanceof Error
+          ? err.message
+          : lang === 'vi'
+          ? 'Không thể lưu Lineup.'
+          : 'Could not save lineup.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const runAsyncAction = async (actionId: string, fn: () => Promise<void> | void) => {
+    if (busyActionId) return;
+    setStatusError(null);
+    setBusyActionId(actionId);
+    try {
+      await fn();
+    } catch (err) {
+      setStatusError(
+        err instanceof Error
+          ? err.message
+          : lang === 'vi'
+          ? 'Thao tác thất bại.'
+          : 'Action failed.'
+      );
+    } finally {
+      setBusyActionId(null);
+    }
   };
 
   const handleCopyJson = async () => {
@@ -694,9 +770,15 @@ export function LineupEditor({
       const text = await file.text();
       const parsed = JSON.parse(text);
       if (!Array.isArray(parsed)) throw new Error('Invalid format');
-      onImportLineups(parsed as Lineup[]);
-    } catch {
-      setStatusError(lang === 'vi' ? 'File JSON không đúng định dạng mảng Lineup.' : 'Invalid Lineup JSON.');
+      await onImportLineups(parsed as Lineup[]);
+    } catch (err) {
+      setStatusError(
+        err instanceof Error
+          ? err.message
+          : lang === 'vi'
+          ? 'File JSON không đúng định dạng mảng Lineup.'
+          : 'Invalid Lineup JSON.'
+      );
     } finally {
       e.target.value = '';
     }
@@ -716,84 +798,159 @@ export function LineupEditor({
       <div className="w-full flex flex-col md:flex-row gap-5 items-start">
         {/* LEFT STICKY VERTICAL CONTROLS SIDEBAR */}
         <aside className="w-full md:w-[256px] lg:w-[276px] shrink-0 md:sticky md:top-[72px] self-start bg-[#141413] border border-[#F3F1EC]/[0.08] rounded-md overflow-hidden">
-          {/* Edit Mode Switch: Lineups vs Callouts & T/CT */}
+          {/* Edit Mode Switch: Lineups / Callouts / Pending / Users */}
           <div className="p-3.5 border-b border-[#F3F1EC]/[0.08] bg-[#10100F] space-y-2.5">
-            <div className="grid grid-cols-2 p-0.5 rounded-md bg-[#0C0C0B] border border-[#F3F1EC]/[0.08]">
-              <button
-                type="button"
-                onClick={() => {
-                  setEditorTab('lineups');
-                  setAddingCalloutMode(false);
-                }}
-                aria-pressed={editorTab === 'lineups'}
-                className={`btn-press inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-sm text-xs font-medium cursor-pointer ${
-                  editorTab === 'lineups'
-                    ? 'bg-[#262522] text-[#F3F1EC]'
-                    : 'text-[#A6A29A] hover:text-[#F3F1EC]'
-                }`}
-              >
-                <Crosshair className="w-3.5 h-3.5" strokeWidth={1.75} />
-                <span>Lineups</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditorTab('callouts');
-                  setWizardStep('idle');
-                  setActivePinId(null);
-                }}
-                aria-pressed={editorTab === 'callouts'}
-                className={`btn-press inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-sm text-xs font-medium cursor-pointer ${
-                  editorTab === 'callouts'
-                    ? 'bg-[#262522] text-[#E8B931]'
-                    : 'text-[#A6A29A] hover:text-[#F3F1EC]'
-                }`}
-              >
-                <MapPin className="w-3.5 h-3.5" strokeWidth={1.75} />
-                <span>Callouts</span>
-              </button>
-            </div>
-
-            {editorTab === 'lineups' ? (
-              <button
-                type="button"
-                onClick={handleStartWizard}
-                className="btn-tactile w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md text-sm font-semibold bg-[#E8B931] hover:bg-[#F2C84B] text-[#0C0C0B] cursor-pointer"
-              >
-                <Plus className="w-4 h-4" strokeWidth={2.25} />
-                <span>{lang === 'vi' ? 'Tạo mới Lineup' : 'Create New Lineup'}</span>
-              </button>
+            {editorRole === 'user' ? (
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={handleStartWizard}
+                  className="btn-tactile w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md text-sm font-semibold bg-[#E8B931] hover:bg-[#F2C84B] text-[#0C0C0B] cursor-pointer"
+                >
+                  <Send className="w-4 h-4" strokeWidth={2.1} />
+                  <span>{lang === 'vi' ? 'Gửi mới Lineup' : 'Submit New Lineup'}</span>
+                </button>
+                <p className="text-[11px] text-[#A6A29A] leading-relaxed">
+                  {lang === 'vi'
+                    ? 'Lineup bạn gửi sẽ chờ Admin duyệt trước khi hiển thị công khai.'
+                    : 'Submitted lineups wait for admin approval before going live.'}
+                </p>
+              </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => setAddingCalloutMode((v) => !v)}
-                className={`btn-tactile w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md text-sm font-semibold cursor-pointer ${
-                  addingCalloutMode
-                    ? 'bg-[#262522] text-[#E8B931] border border-[#E8B931]'
-                    : 'bg-[#E8B931] hover:bg-[#F2C84B] text-[#0C0C0B]'
-                }`}
-              >
-                <Plus className="w-4 h-4" strokeWidth={2.25} />
-                <span>
-                  {addingCalloutMode
-                    ? lang === 'vi'
-                      ? 'Click lên Radar để đặt...'
-                      : 'Click Radar to place...'
-                    : lang === 'vi'
-                    ? 'Thêm Callout / T-CT'
-                    : 'Add Callout / T-CT'}
-                </span>
-              </button>
+              <>
+                <div className="grid grid-cols-2 gap-0.5 p-0.5 rounded-md bg-[#0C0C0B] border border-[#F3F1EC]/[0.08]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditorTab('lineups');
+                      setAddingCalloutMode(false);
+                    }}
+                    aria-pressed={editorTab === 'lineups'}
+                    className={`btn-press inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-sm text-xs font-medium cursor-pointer ${
+                      editorTab === 'lineups'
+                        ? 'bg-[#262522] text-[#F3F1EC]'
+                        : 'text-[#A6A29A] hover:text-[#F3F1EC]'
+                    }`}
+                  >
+                    <Crosshair className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    <span>Lineups</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditorTab('callouts');
+                      setWizardStep('idle');
+                      setActivePinId(null);
+                    }}
+                    aria-pressed={editorTab === 'callouts'}
+                    className={`btn-press inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-sm text-xs font-medium cursor-pointer ${
+                      editorTab === 'callouts'
+                        ? 'bg-[#262522] text-[#E8B931]'
+                        : 'text-[#A6A29A] hover:text-[#F3F1EC]'
+                    }`}
+                  >
+                    <MapPin className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    <span>Callouts</span>
+                  </button>
+
+                  {editorRole === 'admin' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditorTab('pending');
+                          setAddingCalloutMode(false);
+                          setWizardStep('idle');
+                          setActivePinId(null);
+                        }}
+                        aria-pressed={editorTab === 'pending'}
+                        className={`btn-press inline-flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-sm text-[11px] font-medium cursor-pointer ${
+                          editorTab === 'pending'
+                            ? 'bg-[#262522] text-[#E8B931]'
+                            : 'text-[#A6A29A] hover:text-[#F3F1EC]'
+                        }`}
+                      >
+                        <Clock className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                        <span className="whitespace-nowrap">{t(UI_TEXT.pendingTab, lang)}</span>
+                        {pendingSubmissions.length > 0 && (
+                          <span className="px-1.5 py-0.2 rounded-full text-[9px] font-mono-tech font-bold bg-[#E8B931] text-[#0C0C0B] leading-tight">
+                            {pendingSubmissions.length}
+                          </span>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditorTab('users');
+                          setAddingCalloutMode(false);
+                          setWizardStep('idle');
+                          setActivePinId(null);
+                        }}
+                        aria-pressed={editorTab === 'users'}
+                        className={`btn-press inline-flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-sm text-[11px] font-medium cursor-pointer ${
+                          editorTab === 'users'
+                            ? 'bg-[#262522] text-[#5BB8F0]'
+                            : 'text-[#A6A29A] hover:text-[#F3F1EC]'
+                        }`}
+                      >
+                        <Users className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                        <span className="whitespace-nowrap">{t(UI_TEXT.usersTab, lang)}</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                {editorTab === 'callouts' ? (
+                  <button
+                    type="button"
+                    onClick={() => setAddingCalloutMode((v) => !v)}
+                    className={`btn-tactile w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md text-sm font-semibold cursor-pointer ${
+                      addingCalloutMode
+                        ? 'bg-[#262522] text-[#E8B931] border border-[#E8B931]'
+                        : 'bg-[#E8B931] hover:bg-[#F2C84B] text-[#0C0C0B]'
+                    }`}
+                  >
+                    <Plus className="w-4 h-4" strokeWidth={2.25} />
+                    <span>
+                      {addingCalloutMode
+                        ? lang === 'vi'
+                          ? 'Click lên Radar để đặt...'
+                          : 'Click Radar to place...'
+                        : lang === 'vi'
+                        ? 'Thêm Callout / T-CT'
+                        : 'Add Callout / T-CT'}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleStartWizard}
+                    className="btn-tactile w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md text-sm font-semibold bg-[#E8B931] hover:bg-[#F2C84B] text-[#0C0C0B] cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" strokeWidth={2.25} />
+                    <span>{lang === 'vi' ? 'Tạo mới Lineup' : 'Create New Lineup'}</span>
+                  </button>
+                )}
+              </>
             )}
 
             {savedNotice && (
               <div className="panel-enter flex items-center justify-center gap-1 text-xs font-medium text-emerald-400">
                 <Check className="w-3.5 h-3.5" strokeWidth={1.75} />
-                <span>{lang === 'vi' ? 'Đã lưu!' : 'Saved!'}</span>
+                <span>
+                  {editorRole === 'user'
+                    ? lang === 'vi'
+                      ? 'Đã gửi duyệt!'
+                      : 'Submitted!'
+                    : lang === 'vi'
+                    ? 'Đã lưu!'
+                    : 'Saved!'}
+                </span>
               </div>
             )}
 
-            {import.meta.env.DEV && sourceSyncStatus !== 'idle' && (
+            {(import.meta.env.DEV || editorRole === 'admin') && sourceSyncStatus !== 'idle' && (
               <div
                 className={`flex items-center justify-center gap-1.5 text-[11px] font-mono-tech ${
                   sourceSyncStatus === 'saved'
@@ -805,16 +962,24 @@ export function LineupEditor({
               >
                 <span>
                   {sourceSyncStatus === 'saved'
-                    ? lang === 'vi'
-                      ? '✓ Đã tự ghi vào mã nguồn'
-                      : '✓ Synced to source files'
+                    ? editorRole === 'local'
+                      ? lang === 'vi'
+                        ? '✓ Đã tự ghi vào mã nguồn'
+                        : '✓ Synced to source files'
+                      : lang === 'vi'
+                      ? '✓ Đã lưu lên Cloudflare D1'
+                      : '✓ Saved to Cloudflare D1'
                     : sourceSyncStatus === 'saving'
-                    ? lang === 'vi'
-                      ? 'Đang ghi vào mã nguồn...'
-                      : 'Syncing to source...'
+                    ? editorRole === 'local'
+                      ? lang === 'vi'
+                        ? 'Đang ghi vào mã nguồn...'
+                        : 'Syncing to source...'
+                      : lang === 'vi'
+                      ? 'Đang lưu lên D1...'
+                      : 'Saving to D1...'
                     : lang === 'vi'
-                    ? 'Lỗi ghi mã nguồn'
-                    : 'Source sync error'}
+                    ? 'Lỗi đồng bộ dữ liệu'
+                    : 'Sync error'}
                 </span>
               </div>
             )}
@@ -949,16 +1114,44 @@ export function LineupEditor({
                   </div>
                 </div>
               </>
-            ) : (
+            ) : editorTab === 'callouts' ? (
               <div className="p-3 rounded-md bg-[#10100F] border border-[#F3F1EC]/[0.08] space-y-2 text-xs text-[#A6A29A] leading-relaxed">
                 <div className="flex items-center gap-1.5 font-medium text-[#F3F1EC]">
                   <Move className="w-3.5 h-3.5 text-[#E8B931]" strokeWidth={1.75} />
                   <span>{lang === 'vi' ? 'Kéo thả trên Radar' : 'Drag & Drop on Radar'}</span>
                 </div>
                 <p>
+                  {editorRole === 'local'
+                    ? lang === 'vi'
+                      ? 'Kéo trực tiếp chữ Callout hoặc icon T/CT trên Radar để sửa vị trí bị lệch. Mọi thay đổi tự động lưu vào mã nguồn.'
+                      : 'Drag any callout label or T/CT spawn icon directly on the Radar to fix its position. Changes auto-sync to source files.'
+                    : lang === 'vi'
+                    ? 'Kéo trực tiếp chữ Callout hoặc icon T/CT trên Radar để sửa vị trí bị lệch. Mọi thay đổi tự động lưu lên Cloudflare D1.'
+                    : 'Drag any callout label or T/CT spawn icon directly on the Radar to fix its position. Changes auto-save to Cloudflare D1.'}
+                </p>
+              </div>
+            ) : editorTab === 'pending' ? (
+              <div className="p-3 rounded-md bg-[#10100F] border border-[#F3F1EC]/[0.08] space-y-1.5 text-xs text-[#A6A29A] leading-relaxed">
+                <div className="flex items-center gap-1.5 font-medium text-[#F3F1EC]">
+                  <Clock className="w-3.5 h-3.5 text-[#E8B931]" strokeWidth={1.75} />
+                  <span>{lang === 'vi' ? 'Duyệt bài đóng góp' : 'Submission Review'}</span>
+                </div>
+                <p>
                   {lang === 'vi'
-                    ? 'Kéo trực tiếp chữ Callout hoặc icon T/CT trên Radar để sửa vị trí bị lệch. Mọi thay đổi tự động lưu vào mã nguồn.'
-                    : 'Drag any callout label or T/CT spawn icon directly on the Radar to fix its position. Changes auto-sync to source files.'}
+                    ? 'Xem trước, chỉnh sửa hoặc duyệt các Lineup do thành viên gửi để đưa lên Radar công khai.'
+                    : 'Preview, edit, or approve community lineups before publishing them live.'}
+                </p>
+              </div>
+            ) : (
+              <div className="p-3 rounded-md bg-[#10100F] border border-[#F3F1EC]/[0.08] space-y-1.5 text-xs text-[#A6A29A] leading-relaxed">
+                <div className="flex items-center gap-1.5 font-medium text-[#F3F1EC]">
+                  <Users className="w-3.5 h-3.5 text-[#5BB8F0]" strokeWidth={1.75} />
+                  <span>{lang === 'vi' ? 'Phân quyền nhanh' : 'Role Management'}</span>
+                </div>
+                <p>
+                  {lang === 'vi'
+                    ? 'Cấp quyền Admin để bạn bè có thể thêm/sửa Lineup trực tiếp, chỉnh Callout và duyệt bài.'
+                    : 'Grant Admin to teammates so they can publish lineups directly, edit callouts, and moderate submissions.'}
                 </p>
               </div>
             )}
@@ -1367,6 +1560,11 @@ export function LineupEditor({
                           <g
                             onClick={(e) => {
                               e.stopPropagation();
+                              if (editorRole === 'user') {
+                                onPreviewLineup(l);
+                                return;
+                              }
+                              setApprovingSubmissionId(null);
                               setDraft(lineupToDraft(l, lang));
                               setWizardStep('details');
                             }}
@@ -1435,8 +1633,288 @@ export function LineupEditor({
             </div>
           </div>
 
-          {/* Bottom Manager: Lineups OR Callouts & T/CT */}
-          {editorTab === 'callouts' ? (
+          {statusError && wizardStep !== 'details' && (
+            <div className="p-3 rounded-md bg-red-500/12 border border-red-500/35 text-xs text-red-200">
+              {statusError}
+            </div>
+          )}
+
+          {/* Bottom Manager: Submissions / Pending / Users / Callouts / Lineups */}
+          {editorRole === 'user' ? (
+            <div className="bg-[#141413] border border-[#F3F1EC]/[0.08] rounded-md overflow-hidden">
+              <div className="px-4 py-3 bg-[#10100F] border-b border-[#F3F1EC]/[0.08] flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#F3F1EC]">
+                  {t(UI_TEXT.mySubmissionsTitle, lang)}{' '}
+                  <span className="font-mono-tech text-[#A6A29A]">({mySubmissions.length})</span>
+                </span>
+              </div>
+              <div className="max-h-[480px] overflow-y-auto overscroll-contain scroller divide-y divide-[#F3F1EC]/[0.07]">
+                {mySubmissions.length === 0 ? (
+                  <div className="p-8 text-center">
+                    <p className="text-xs text-[#A6A29A]">
+                      {lang === 'vi'
+                        ? 'Bạn chưa gửi Lineup nào. Nhấn "Gửi mới Lineup" ở cột bên trái để đóng góp.'
+                        : 'You have not submitted any lineups yet. Click "Submit New Lineup" on the left to contribute.'}
+                    </p>
+                  </div>
+                ) : (
+                  mySubmissions.map((sub) => {
+                    const statusBadge =
+                      sub.status === 'approved'
+                        ? {
+                            label: t(UI_TEXT.statusApproved, lang),
+                            cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+                          }
+                        : sub.status === 'rejected'
+                        ? {
+                            label: t(UI_TEXT.statusRejected, lang),
+                            cls: 'bg-red-500/15 text-red-300 border-red-500/30',
+                          }
+                        : {
+                            label: t(UI_TEXT.statusPending, lang),
+                            cls: 'bg-[#E8B931]/15 text-[#E8B931] border-[#E8B931]/30',
+                          };
+                    return (
+                      <div
+                        key={sub.id}
+                        className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-[#F3F1EC]/[0.03] transition-colors"
+                      >
+                        <div className="flex items-center gap-3 flex-1 min-w-0">
+                          <NadeIcon type={sub.lineup.type} className="w-5 h-5 shrink-0" />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-sm font-medium text-[#F3F1EC] truncate">
+                                {t(sub.lineup.title, lang)}
+                              </span>
+                              <span
+                                className={`text-[10px] font-mono-tech px-2 py-0.5 rounded border ${statusBadge.cls}`}
+                              >
+                                {statusBadge.label}
+                              </span>
+                            </div>
+                            <div className="text-xs text-[#827E77] truncate mt-0.5">
+                              {sub.lineup.mapId.toUpperCase()} • {sub.lineup.side}-Side •{' '}
+                              {t(sub.lineup.throwFrom, lang)} → {t(sub.lineup.landAt, lang)}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onPreviewLineup(sub.lineup)}
+                            title={lang === 'vi' ? 'Xem trước' : 'Preview'}
+                            aria-label={lang === 'vi' ? 'Xem trước' : 'Preview'}
+                            className="btn-press p-1.5 rounded-sm text-[#A6A29A] hover:text-[#F3F1EC] hover:bg-[#F3F1EC]/[0.06] cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          </button>
+                          {sub.status !== 'approved' && (
+                            <button
+                              type="button"
+                              disabled={busyActionId === `del-${sub.id}`}
+                              onClick={() =>
+                                runAsyncAction(`del-${sub.id}`, () => onDeleteLineup(sub.id))
+                              }
+                              title={lang === 'vi' ? 'Xóa' : 'Delete'}
+                              aria-label={lang === 'vi' ? 'Xóa' : 'Delete'}
+                              className="btn-press p-1.5 rounded-sm text-[#A6A29A] hover:text-red-400 hover:bg-red-500/10 disabled:opacity-50 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          ) : editorRole === 'admin' && editorTab === 'pending' ? (
+            <div className="bg-[#141413] border border-[#F3F1EC]/[0.08] rounded-md overflow-hidden">
+              <div className="px-4 py-3 bg-[#10100F] border-b border-[#F3F1EC]/[0.08] flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#F3F1EC]">
+                  {lang === 'vi' ? 'Lineup chờ Admin duyệt' : 'Pending Submissions'}{' '}
+                  <span className="font-mono-tech text-[#E8B931]">
+                    ({pendingSubmissions.length})
+                  </span>
+                </span>
+              </div>
+              <div className="max-h-[540px] overflow-y-auto overscroll-contain scroller divide-y divide-[#F3F1EC]/[0.07]">
+                {pendingSubmissions.length === 0 ? (
+                  <div className="p-8 text-center">
+                    <p className="text-xs text-[#A6A29A]">
+                      {lang === 'vi'
+                        ? 'Không có Lineup nào đang chờ duyệt.'
+                        : 'No lineups waiting for review.'}
+                    </p>
+                  </div>
+                ) : (
+                  pendingSubmissions.map((sub) => (
+                    <div
+                      key={sub.id}
+                      className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 py-3 hover:bg-[#F3F1EC]/[0.03] transition-colors"
+                    >
+                      <div className="flex items-center gap-3 flex-1 min-w-0">
+                        <NadeIcon type={sub.lineup.type} className="w-5 h-5 shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-medium text-[#F3F1EC] truncate">
+                              {t(sub.lineup.title, lang)}
+                            </span>
+                            <span className="text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-[#5BB8F0]/15 text-[#5BB8F0]">
+                              @{sub.authorName || 'user'}
+                            </span>
+                          </div>
+                          <div className="text-xs text-[#827E77] truncate mt-0.5">
+                            {sub.lineup.mapId.toUpperCase()} • {sub.lineup.side}-Side •{' '}
+                            {t(sub.lineup.throwFrom, lang)} → {t(sub.lineup.landAt, lang)}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onPreviewLineup(sub.lineup)}
+                          title={lang === 'vi' ? 'Xem trước' : 'Preview'}
+                          className="btn-press inline-flex items-center gap-1 px-2.5 py-1.5 rounded-sm text-xs font-medium bg-[#1D1C1A] hover:bg-[#262522] text-[#F3F1EC] border border-[#F3F1EC]/[0.10] cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          <span>{lang === 'vi' ? 'Xem' : 'View'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setApprovingSubmissionId(sub.id);
+                            setDraft(lineupToDraft(sub.lineup, lang));
+                            setWizardStep('details');
+                          }}
+                          title={lang === 'vi' ? 'Chỉnh trước khi duyệt' : 'Edit & Approve'}
+                          className="btn-press p-1.5 rounded-sm text-[#A6A29A] hover:text-[#F3F1EC] hover:bg-[#F3F1EC]/[0.06] cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        </button>
+                        {onApproveSubmission && (
+                          <button
+                            type="button"
+                            disabled={busyActionId === `approve-${sub.id}`}
+                            onClick={() =>
+                              runAsyncAction(`approve-${sub.id}`, () => onApproveSubmission(sub.id))
+                            }
+                            className="btn-press inline-flex items-center gap-1 px-2.5 py-1.5 rounded-sm text-xs font-semibold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 disabled:opacity-50 cursor-pointer"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            <span>{lang === 'vi' ? 'Duyệt' : 'Approve'}</span>
+                          </button>
+                        )}
+                        {onRejectSubmission && (
+                          <button
+                            type="button"
+                            disabled={busyActionId === `reject-${sub.id}`}
+                            onClick={() =>
+                              runAsyncAction(`reject-${sub.id}`, () => onRejectSubmission(sub.id))
+                            }
+                            className="btn-press inline-flex items-center gap-1 px-2.5 py-1.5 rounded-sm text-xs font-semibold bg-red-500/15 hover:bg-red-500/25 text-red-300 border border-red-500/35 disabled:opacity-50 cursor-pointer"
+                          >
+                            <XCircle className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            <span>{lang === 'vi' ? 'Từ chối' : 'Reject'}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          ) : editorRole === 'admin' && editorTab === 'users' ? (
+            <div className="bg-[#141413] border border-[#F3F1EC]/[0.08] rounded-md overflow-hidden">
+              <div className="px-4 py-3 bg-[#10100F] border-b border-[#F3F1EC]/[0.08] flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#F3F1EC]">
+                  {lang === 'vi' ? 'Quản lý tài khoản' : 'Account Management'}{' '}
+                  <span className="font-mono-tech text-[#5BB8F0]">({adminUsers.length})</span>
+                </span>
+              </div>
+              <div className="max-h-[540px] overflow-y-auto overscroll-contain scroller divide-y divide-[#F3F1EC]/[0.07]">
+                {adminUsers.length === 0 ? (
+                  <div className="p-8 text-center">
+                    <p className="text-xs text-[#A6A29A]">
+                      {lang === 'vi' ? 'Chưa có tài khoản nào.' : 'No accounts found.'}
+                    </p>
+                  </div>
+                ) : (
+                  adminUsers.map((acc) => {
+                    const isSelf = acc.id === currentUserId;
+                    const nextRole: UserRole = acc.role === 'admin' ? 'user' : 'admin';
+                    return (
+                      <div
+                        key={acc.id}
+                        className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-[#F3F1EC]/[0.03] transition-colors"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <Shield
+                            className={`w-4 h-4 shrink-0 ${
+                              acc.role === 'admin' ? 'text-[#E5A93C]' : 'text-[#827E77]'
+                            }`}
+                            strokeWidth={1.75}
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-sm font-medium text-[#F3F1EC] truncate">
+                                {acc.username}
+                              </span>
+                              {isSelf && (
+                                <span className="text-[10px] font-mono-tech text-[#A6A29A]">
+                                  ({lang === 'vi' ? 'bạn' : 'you'})
+                                </span>
+                              )}
+                              <span
+                                className={`text-[10px] font-mono-tech uppercase px-1.5 py-0.5 rounded ${
+                                  acc.role === 'admin'
+                                    ? 'bg-[#E5A93C]/15 text-[#E5A93C]'
+                                    : 'bg-[#5BB8F0]/15 text-[#5BB8F0]'
+                                }`}
+                              >
+                                {acc.role === 'admin' ? 'ADMIN' : 'USER'}
+                              </span>
+                            </div>
+                            <div className="text-[11px] font-mono-tech text-[#827E77] mt-0.5">
+                              {acc.createdAt.slice(0, 10)}
+                            </div>
+                          </div>
+                        </div>
+
+                        {onChangeUserRole && (
+                          <button
+                            type="button"
+                            disabled={isSelf || busyActionId === `role-${acc.id}`}
+                            onClick={() =>
+                              runAsyncAction(`role-${acc.id}`, () =>
+                                onChangeUserRole(acc.id, nextRole)
+                              )
+                            }
+                            className={`btn-press px-2.5 py-1.5 rounded-sm text-xs font-medium border cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                              acc.role === 'admin'
+                                ? 'bg-[#1D1C1A] hover:bg-[#262522] text-[#F3F1EC] border-[#F3F1EC]/[0.12]'
+                                : 'bg-[#E8B931]/15 hover:bg-[#E8B931]/25 text-[#E8B931] border-[#E8B931]/35'
+                            }`}
+                          >
+                            {acc.role === 'admin'
+                              ? lang === 'vi'
+                                ? 'Thu hồi Admin'
+                                : 'Demote to User'
+                              : lang === 'vi'
+                              ? 'Cấp Admin'
+                              : 'Promote to Admin'}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          ) : editorTab === 'callouts' ? (
             <div className="bg-[#141413] border border-[#F3F1EC]/[0.08] rounded-md overflow-hidden">
               <div className="px-4 py-3 bg-[#10100F] border-b border-[#F3F1EC]/[0.08] flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[#F3F1EC]">
@@ -1810,6 +2288,7 @@ export function LineupEditor({
                     <button
                       type="button"
                       onClick={() => {
+                        setApprovingSubmissionId(null);
                         setDraft(lineupToDraft(item, lang));
                         setWizardStep('details');
                       }}
@@ -1830,6 +2309,7 @@ export function LineupEditor({
                       <button
                         type="button"
                         onClick={() => {
+                          setApprovingSubmissionId(null);
                           setDraft(lineupToDraft(item, lang));
                           setWizardStep('details');
                         }}
@@ -1841,10 +2321,13 @@ export function LineupEditor({
                       </button>
                       <button
                         type="button"
-                        onClick={() => onDeleteLineup(item.id)}
+                        disabled={busyActionId === `del-${item.id}`}
+                        onClick={() =>
+                          runAsyncAction(`del-${item.id}`, () => onDeleteLineup(item.id))
+                        }
                         title={lang === 'vi' ? 'Xóa' : 'Delete'}
                         aria-label={lang === 'vi' ? 'Xóa' : 'Delete'}
-                        className="btn-press p-1.5 rounded-sm text-[#A6A29A] hover:text-red-400 hover:bg-red-500/10 cursor-pointer"
+                        className="btn-press p-1.5 rounded-sm text-[#A6A29A] hover:text-red-400 hover:bg-red-500/10 disabled:opacity-50 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
                       </button>
@@ -1896,13 +2379,17 @@ export function LineupEditor({
 
               <button
                 type="button"
+                disabled={busyActionId === 'reset-lineups'}
                 onClick={() => {
-                  onResetDefaults();
-                  onClearEditing();
-                  setWizardStep('idle');
-                  setActivePinId(null);
+                  runAsyncAction('reset-lineups', async () => {
+                    await onResetDefaults();
+                    onClearEditing();
+                    setApprovingSubmissionId(null);
+                    setWizardStep('idle');
+                    setActivePinId(null);
+                  });
                 }}
-                className="btn-press ml-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-medium text-[#A6A29A] hover:text-[#F3F1EC] cursor-pointer"
+                className="btn-press ml-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-medium text-[#A6A29A] hover:text-[#F3F1EC] disabled:opacity-50 cursor-pointer"
                 title={lang === 'vi' ? 'Khôi phục mặc định' : 'Reset defaults'}
               >
                 <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -2744,11 +3231,26 @@ export function LineupEditor({
 
                 <button
                   type="submit"
-                  className="btn-tactile inline-flex items-center gap-1.5 px-5 py-2 rounded-md text-xs font-semibold bg-[#E8B931] hover:bg-[#F2C84B] text-[#0C0C0B] cursor-pointer"
+                  disabled={submitting}
+                  className="btn-tactile inline-flex items-center gap-1.5 px-5 py-2 rounded-md text-xs font-semibold bg-[#E8B931] hover:bg-[#F2C84B] disabled:opacity-60 text-[#0C0C0B] cursor-pointer"
                 >
-                  <Save className="w-4 h-4" strokeWidth={1.75} />
+                  {editorRole === 'user' ? (
+                    <Send className="w-4 h-4" strokeWidth={1.75} />
+                  ) : (
+                    <Save className="w-4 h-4" strokeWidth={1.75} />
+                  )}
                   <span>
-                    {draft.id
+                    {submitting
+                      ? lang === 'vi'
+                        ? 'Đang gửi...'
+                        : 'Saving...'
+                      : approvingSubmissionId
+                      ? lang === 'vi'
+                        ? 'Duyệt & Lưu lên Web'
+                        : 'Approve & Publish'
+                      : editorRole === 'user'
+                      ? t(UI_TEXT.submitForReview, lang)
+                      : draft.id
                       ? lang === 'vi'
                         ? 'Cập nhật Lineup'
                         : 'Update Lineup'

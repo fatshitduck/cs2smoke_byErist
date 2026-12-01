@@ -1,5 +1,5 @@
-import { ArrowRight, Globe, Pencil } from 'lucide-react';
-import type { Cs2MapInfo, Lang, Lineup, MapId, NadeType } from '../types/cs2';
+import { ArrowRight, Globe, LogIn, Pencil, Send, Shield, User as UserIcon } from 'lucide-react';
+import type { AuthUser, Cs2MapInfo, Lang, Lineup, MapId, NadeType } from '../types/cs2';
 import { NADE_LABELS, UI_TEXT, t } from '../data/i18n';
 import { BrandLogo, NadeIcon } from './NadeIcon';
 
@@ -7,9 +7,13 @@ interface MapSelectorProps {
   maps: Cs2MapInfo[];
   lineups: Lineup[];
   lang: Lang;
+  user?: AuthUser | null;
+  backendMode?: 'd1' | 'local';
+  pendingCount?: number;
   onToggleLang: () => void;
   onSelectMap: (mapId: MapId) => void;
   onOpenEdit: () => void;
+  onOpenAuth?: () => void;
 }
 
 const NADE_ORDER: NadeType[] = ['smoke', 'molly', 'flash', 'he'];
@@ -18,9 +22,13 @@ export function MapSelector({
   maps,
   lineups,
   lang,
+  user = null,
+  backendMode = 'local',
+  pendingCount = 0,
   onToggleLang,
   onSelectMap,
   onOpenEdit,
+  onOpenAuth,
 }: MapSelectorProps) {
   const getMapCounts = (mapId: MapId) => {
     const mapItems = lineups.filter((l) => l.mapId === mapId);
@@ -49,13 +57,65 @@ export function MapSelector({
           </div>
 
           <div className="flex items-center gap-2">
+            {backendMode === 'd1' && onOpenAuth && (
+              <button
+                type="button"
+                onClick={onOpenAuth}
+                className="btn-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-[#141413] hover:bg-[#1D1C1A] text-[#F3F1EC] border border-[#F3F1EC]/[0.10] hover:border-[#F3F1EC]/[0.20] cursor-pointer"
+              >
+                {user ? (
+                  <>
+                    {user.role === 'admin' ? (
+                      <Shield className="w-3.5 h-3.5 text-[#E5A93C]" strokeWidth={1.75} />
+                    ) : (
+                      <UserIcon className="w-3.5 h-3.5 text-[#5BB8F0]" strokeWidth={1.75} />
+                    )}
+                    <span className="max-w-[110px] truncate">{user.username}</span>
+                    <span
+                      className={`text-[9px] font-mono-tech uppercase px-1.5 py-0.5 rounded ${
+                        user.role === 'admin'
+                          ? 'bg-[#E5A93C]/15 text-[#E5A93C]'
+                          : 'bg-[#5BB8F0]/15 text-[#5BB8F0]'
+                      }`}
+                    >
+                      {user.role === 'admin' ? 'ADMIN' : 'USER'}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <LogIn className="w-3.5 h-3.5 text-[#A6A29A]" strokeWidth={1.75} />
+                    <span>{t(UI_TEXT.signIn, lang)}</span>
+                  </>
+                )}
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onOpenEdit}
               className="btn-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-[#141413] hover:bg-[#1D1C1A] text-[#F3F1EC] border border-[#F3F1EC]/[0.10] hover:border-[#F3F1EC]/[0.20] cursor-pointer"
             >
-              <Pencil className="w-3.5 h-3.5 text-[#A6A29A]" strokeWidth={1.75} />
-              <span>{t(UI_TEXT.editTab, lang)}</span>
+              {backendMode === 'd1' && user?.role === 'admin' ? (
+                <>
+                  <Pencil className="w-3.5 h-3.5 text-[#E5A93C]" strokeWidth={1.75} />
+                  <span>{t(UI_TEXT.adminTab, lang)}</span>
+                  {pendingCount > 0 && (
+                    <span className="ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-mono-tech font-bold bg-[#E5A93C] text-[#0C0C0B] leading-none">
+                      {pendingCount}
+                    </span>
+                  )}
+                </>
+              ) : backendMode === 'd1' ? (
+                <>
+                  <Send className="w-3.5 h-3.5 text-[#A6A29A]" strokeWidth={1.75} />
+                  <span>{t(UI_TEXT.submitTab, lang)}</span>
+                </>
+              ) : (
+                <>
+                  <Pencil className="w-3.5 h-3.5 text-[#A6A29A]" strokeWidth={1.75} />
+                  <span>{t(UI_TEXT.editTab, lang)}</span>
+                </>
+              )}
             </button>
 
             <button

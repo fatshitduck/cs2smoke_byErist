@@ -185,6 +185,54 @@ export const UI_TEXT = {
     vi: 'Chọn vị trí Spawn',
     en: 'Select Spawn Position',
   },
+  signIn: {
+    vi: 'Đăng nhập',
+    en: 'Sign in',
+  },
+  signUp: {
+    vi: 'Tạo tài khoản',
+    en: 'Create account',
+  },
+  signOut: {
+    vi: 'Đăng xuất',
+    en: 'Sign out',
+  },
+  submitTab: {
+    vi: 'Đóng góp',
+    en: 'Submit',
+  },
+  adminTab: {
+    vi: 'Admin',
+    en: 'Admin',
+  },
+  pendingTab: {
+    vi: 'Chờ duyệt',
+    en: 'Pending',
+  },
+  usersTab: {
+    vi: 'Tài khoản',
+    en: 'Accounts',
+  },
+  mySubmissionsTitle: {
+    vi: 'Lineup bạn đã gửi',
+    en: 'Your Submitted Lineups',
+  },
+  submitForReview: {
+    vi: 'Gửi duyệt Lineup',
+    en: 'Submit Lineup',
+  },
+  statusPending: {
+    vi: 'Chờ duyệt',
+    en: 'Pending',
+  },
+  statusApproved: {
+    vi: 'Đã duyệt',
+    en: 'Approved',
+  },
+  statusRejected: {
+    vi: 'Từ chối',
+    en: 'Rejected',
+  },
 };
 
 export const NADE_LABELS: Record<

@@ -118,3 +118,25 @@ export interface Cs2MapInfo {
   iconImage: string;
   floors: MapFloor[];
 }
+
+export type UserRole = 'user' | 'admin';
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  role: UserRole;
+}
+
+export interface AdminUserSummary extends AuthUser {
+  createdAt: string;
+}
+
+export type LineupStatus = 'approved' | 'pending' | 'rejected';
+
+export interface LineupSubmission {
+  id: string;
+  status: LineupStatus;
+  authorName?: string;
+  createdAt: string;
+  lineup: Lineup;
+}
