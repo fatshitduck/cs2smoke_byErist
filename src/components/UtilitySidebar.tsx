@@ -8,6 +8,7 @@ interface UtilitySidebarProps {
   sideFilter: Side;
   typeFilter: NadeType;
   utilityCounts: Record<NadeType, number>;
+  sideCounts?: Record<Side, number>;
   totalMatchingCount: number;
   onChangeSide: (side: Side) => void;
   onChangeType: (type: NadeType) => void;
@@ -21,6 +22,7 @@ export function UtilitySidebar({
   sideFilter,
   typeFilter,
   utilityCounts,
+  sideCounts,
   totalMatchingCount,
   onChangeSide,
   onChangeType,
@@ -81,7 +83,7 @@ export function UtilitySidebar({
               type="button"
               onClick={() => onChangeSide('T')}
               aria-pressed={sideFilter === 'T'}
-              className={`relative z-10 btn-press flex items-center justify-center gap-2 py-2 px-3 rounded-sm text-xs font-semibold cursor-pointer ${
+              className={`relative z-10 btn-press flex items-center justify-center gap-1.5 py-2 px-2 rounded-sm text-xs font-semibold cursor-pointer ${
                 sideFilter === 'T'
                   ? 'text-[#E8B931]'
                   : 'text-[#A6A29A] hover:text-[#F3F1EC]'
@@ -90,16 +92,21 @@ export function UtilitySidebar({
               <img
                 src="/icons/t_logo.svg"
                 alt="Terrorist"
-                className="w-5 h-5 object-contain shrink-0"
+                className="w-4 h-4 object-contain shrink-0"
               />
-              <span className="tracking-wide">T-Side</span>
+              <span className="tracking-wide whitespace-nowrap">T-Side</span>
+              {sideCounts && (
+                <span className="font-mono-tech text-[10px] px-1.5 py-0.2 rounded bg-[#F3F1EC]/[0.06] text-[#A6A29A]">
+                  {sideCounts.T}
+                </span>
+              )}
             </button>
 
             <button
               type="button"
               onClick={() => onChangeSide('CT')}
               aria-pressed={sideFilter === 'CT'}
-              className={`relative z-10 btn-press flex items-center justify-center gap-2 py-2 px-3 rounded-sm text-xs font-semibold cursor-pointer ${
+              className={`relative z-10 btn-press flex items-center justify-center gap-1.5 py-2 px-2 rounded-sm text-xs font-semibold cursor-pointer ${
                 sideFilter === 'CT'
                   ? 'text-[#58A6D8]'
                   : 'text-[#A6A29A] hover:text-[#F3F1EC]'
@@ -108,9 +115,14 @@ export function UtilitySidebar({
               <img
                 src="/icons/ct_logo.svg"
                 alt="Counter-Terrorist"
-                className="w-5 h-5 object-contain shrink-0"
+                className="w-4 h-4 object-contain shrink-0"
               />
-              <span className="tracking-wide">CT-Side</span>
+              <span className="tracking-wide whitespace-nowrap">CT-Side</span>
+              {sideCounts && (
+                <span className="font-mono-tech text-[10px] px-1.5 py-0.2 rounded bg-[#F3F1EC]/[0.06] text-[#A6A29A]">
+                  {sideCounts.CT}
+                </span>
+              )}
             </button>
           </div>
         </div>

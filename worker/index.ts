@@ -158,30 +158,45 @@ async function readJsonBody<T>(request: Request): Promise<{ ok: true; data: T } 
 }
 
 async function ensureSeeded(db: D1Database): Promise<void> {
-  const mapRow = await db.prepare('SELECT id FROM maps_config WHERE id = ?').bind('default').first<{ id: string }>();
-  const nowMs = Date.now();
+  const { results: cfgRows } = await db
+    .prepare(`SELECT id FROM maps_config WHERE id IN ('default', 'lineups_seeded')`)
+    .all<{ id: string }>();
 
-  if (!mapRow) {
+  const hasMaps = cfgRows.some((r) => r.id === 'default');
+  const hasLineupsSeeded = cfgRows.some((r) => r.id === 'lineups_seeded');
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+
+  if (!hasMaps) {
     await db
       .prepare('INSERT OR IGNORE INTO maps_config (id, data_json, updated_at) VALUES (?, ?, ?)')
-      .bind('default', JSON.stringify(CS2_MAPS), new Date(nowMs).toISOString())
+      .bind('default', JSON.stringify(CS2_MAPS), nowIso)
       .run();
   }
 
-  const countRow = await db.prepare('SELECT COUNT(*) AS cnt FROM lineups').first<{ cnt: number }>();
-  if ((countRow?.cnt ?? 0) === 0 && DEFAULT_LINEUPS.length > 0) {
-    const stmt = db.prepare(
-      `INSERT OR IGNORE INTO lineups
-        (id, map_id, side, type, status, author_id, author_name, data_json, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 'approved', NULL, 'Official', ?, ?, ?)`
-    );
-    const statements: D1PreparedStatement[] = DEFAULT_LINEUPS.map((item, idx) => {
-      const ts = new Date(nowMs - idx * 1000).toISOString();
-      return stmt.bind(item.id, item.mapId, item.side, item.type, JSON.stringify(item), ts, ts);
-    });
-    for (let i = 0; i < statements.length; i += 40) {
-      await db.batch(statements.slice(i, i + 40));
+  if (!hasLineupsSeeded) {
+    if (!hasMaps) {
+      const countRow = await db.prepare('SELECT COUNT(*) AS cnt FROM lineups').first<{ cnt: number }>();
+      if ((countRow?.cnt ?? 0) === 0 && DEFAULT_LINEUPS.length > 0) {
+        const stmt = db.prepare(
+          `INSERT OR IGNORE INTO lineups
+            (id, map_id, side, type, status, author_id, author_name, data_json, created_at, updated_at)
+           VALUES (?, ?, ?, ?, 'approved', NULL, 'Official', ?, ?, ?)`
+        );
+        const statements: D1PreparedStatement[] = DEFAULT_LINEUPS.map((item, idx) => {
+          const ts = new Date(nowMs - idx * 1000).toISOString();
+          return stmt.bind(item.id, item.mapId, item.side, item.type, JSON.stringify(item), ts, ts);
+        });
+        for (let i = 0; i < statements.length; i += 40) {
+          await db.batch(statements.slice(i, i + 40));
+        }
+      }
     }
+
+    await db
+      .prepare('INSERT OR IGNORE INTO maps_config (id, data_json, updated_at) VALUES (?, ?, ?)')
+      .bind('lineups_seeded', 'true', nowIso)
+      .run();
   }
 }
 
@@ -710,6 +725,19 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
     }
 
     return jsonResponse({ error: 'Unknown reset target.' }, 400);
+  }
+
+  // Admin: Clear all approved lineups permanently (without triggering re-seed)
+  if (path === '/api/admin/clear-lineups' && method === 'POST') {
+    if (user?.role !== 'admin') return jsonResponse({ error: 'Admin access required.' }, 403);
+    const nowIso = new Date().toISOString();
+    await env.DB.prepare(`DELETE FROM lineups WHERE status = 'approved'`).run();
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO maps_config (id, data_json, updated_at) VALUES (?, ?, ?)`
+    )
+      .bind('lineups_seeded', 'true', nowIso)
+      .run();
+    return jsonResponse({ ok: true, lineups: [] });
   }
 
   // Admin: Promote or demote user role

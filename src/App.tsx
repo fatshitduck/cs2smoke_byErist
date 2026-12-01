@@ -18,6 +18,7 @@ import type {
 } from './types/cs2';
 import {
   apiApproveSubmission,
+  apiClearAllLineups,
   apiDeleteLineup,
   apiImportLineups,
   apiRejectSubmission,
@@ -62,7 +63,7 @@ export function App() {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           return parsed as Lineup[];
         }
       }
@@ -248,6 +249,17 @@ export function App() {
     return counts;
   }, [baseFloorLineups]);
 
+  const sideCounts = useMemo<Record<Side, number>>(() => {
+    const counts: Record<Side, number> = { T: 0, CT: 0 };
+    if (!selectedMapId) return counts;
+    for (const l of lineups) {
+      if (l.mapId === selectedMapId && l.floorId === activeFloorId) {
+        counts[l.side] += 1;
+      }
+    }
+    return counts;
+  }, [lineups, selectedMapId, activeFloorId]);
+
   const filteredLineups = useMemo(
     () => baseFloorLineups.filter((l) => l.type === typeFilter),
     [baseFloorLineups, typeFilter]
@@ -339,6 +351,17 @@ export function App() {
       return;
     }
     setLineups(DEFAULT_LINEUPS);
+  };
+
+  const handleClearAllLineups = async () => {
+    if (backendMode === 'd1') {
+      await apiClearAllLineups();
+      await refreshFromServer();
+      if (activeModalLineup) setActiveModalLineup(null);
+      return;
+    }
+    setLineups([]);
+    if (activeModalLineup) setActiveModalLineup(null);
   };
 
   const handleUpdateMaps = (updater: (prev: Cs2MapInfo[]) => Cs2MapInfo[]) => {
@@ -648,6 +671,7 @@ export function App() {
               onDeleteLineup={handleDeleteLineup}
               onImportLineups={handleImportLineups}
               onResetDefaults={handleResetDefaults}
+              onClearAllLineups={handleClearAllLineups}
               onUpdateMaps={handleUpdateMaps}
               onResetDefaultMaps={handleResetDefaultMaps}
               onApproveSubmission={handleApproveSubmission}
@@ -665,6 +689,7 @@ export function App() {
               sideFilter={sideFilter}
               typeFilter={typeFilter}
               utilityCounts={utilityCounts}
+              sideCounts={sideCounts}
               totalMatchingCount={filteredLineups.length}
               onChangeSide={(s) => {
                 setSideFilter(s);

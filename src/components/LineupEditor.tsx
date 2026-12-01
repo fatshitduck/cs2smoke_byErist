@@ -68,6 +68,7 @@ interface LineupEditorProps {
   onDeleteLineup: (id: string) => Promise<void> | void;
   onImportLineups: (imported: Lineup[]) => Promise<void> | void;
   onResetDefaults: () => Promise<void> | void;
+  onClearAllLineups?: () => Promise<void> | void;
   onUpdateMaps: (updater: (prev: Cs2MapInfo[]) => Cs2MapInfo[]) => void;
   onResetDefaultMaps: () => Promise<void> | void;
   onApproveSubmission?: (id: string, edited?: Lineup) => Promise<void>;
@@ -274,6 +275,7 @@ export function LineupEditor({
   onDeleteLineup,
   onImportLineups,
   onResetDefaults,
+  onClearAllLineups,
   onUpdateMaps,
   onResetDefaultMaps,
   onApproveSubmission,
@@ -317,6 +319,7 @@ export function LineupEditor({
   const [approvingSubmissionId, setApprovingSubmissionId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -406,6 +409,24 @@ export function LineupEditor({
   const sideBorder =
     draft.side === 'CT' ? 'rgba(88, 166, 216, 0.42)' : 'rgba(232, 185, 49, 0.42)';
   const sideLogo = draft.side === 'CT' ? '/icons/ct_logo.svg' : '/icons/t_logo.svg';
+
+  const mapCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const l of lineups) {
+      counts[l.mapId] = (counts[l.mapId] ?? 0) + 1;
+    }
+    return counts;
+  }, [lineups]);
+
+  const sideCounts = useMemo(() => {
+    const counts: Record<Side, number> = { T: 0, CT: 0 };
+    for (const l of lineups) {
+      if (l.mapId === draft.mapId) {
+        counts[l.side] += 1;
+      }
+    }
+    return counts;
+  }, [lineups, draft.mapId]);
 
   const utilityCounts = useMemo(() => {
     const counts: Record<NadeType, number> = { smoke: 0, molly: 0, flash: 0, he: 0 };
@@ -1013,7 +1034,10 @@ export function LineupEditor({
                       }`}
                     >
                       <img src={m.iconImage} alt="" className="w-4 h-4 object-contain shrink-0" />
-                      <span>{m.name}</span>
+                      <span className="flex-1 text-left truncate">{m.name}</span>
+                      <span className="font-mono-tech text-xs px-1.5 py-0.5 rounded-sm bg-[#F3F1EC]/[0.05] text-[#A6A29A]">
+                        {mapCounts[m.id] ?? 0}
+                      </span>
                     </button>
                   );
                 })}
@@ -1047,7 +1071,7 @@ export function LineupEditor({
                             setActivePinId(null);
                             setDraft((prev) => ({ ...prev, side: s }));
                           }}
-                          className="relative z-10 btn-press inline-flex items-center justify-center gap-2 px-2.5 py-2 rounded-sm text-xs font-semibold cursor-pointer"
+                          className="relative z-10 btn-press inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-sm text-xs font-semibold cursor-pointer"
                           style={{ color: active ? sColor : '#A6A29A' }}
                         >
                           <img
@@ -1055,7 +1079,10 @@ export function LineupEditor({
                             alt={s}
                             className="w-4 h-4 object-contain shrink-0"
                           />
-                          <span>{s}-Side</span>
+                          <span className="whitespace-nowrap">{s}-Side</span>
+                          <span className="font-mono-tech text-[10px] px-1.5 py-0.2 rounded bg-[#F3F1EC]/[0.06] text-[#A6A29A]">
+                            {sideCounts[s]}
+                          </span>
                         </button>
                       );
                     })}
@@ -2377,24 +2404,78 @@ export function LineupEditor({
                 className="hidden"
               />
 
-              <button
-                type="button"
-                disabled={busyActionId === 'reset-lineups'}
-                onClick={() => {
-                  runAsyncAction('reset-lineups', async () => {
-                    await onResetDefaults();
-                    onClearEditing();
-                    setApprovingSubmissionId(null);
-                    setWizardStep('idle');
-                    setActivePinId(null);
-                  });
-                }}
-                className="btn-press ml-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-medium text-[#A6A29A] hover:text-[#F3F1EC] disabled:opacity-50 cursor-pointer"
-                title={lang === 'vi' ? 'Khôi phục mặc định' : 'Reset defaults'}
-              >
-                <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
-                <span>{lang === 'vi' ? 'Mặc định' : 'Reset'}</span>
-              </button>
+              <div className="ml-auto flex items-center gap-2 flex-wrap">
+                {onClearAllLineups &&
+                  lineups.length > 0 &&
+                  (confirmClearAll ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busyActionId === 'clear-all'}
+                        onClick={() => {
+                          runAsyncAction('clear-all', async () => {
+                            await onClearAllLineups();
+                            setConfirmClearAll(false);
+                            onClearEditing();
+                            setApprovingSubmissionId(null);
+                            setWizardStep('idle');
+                            setActivePinId(null);
+                          });
+                        }}
+                        className="btn-press inline-flex items-center gap-1 px-2.5 py-1 rounded-sm text-xs font-semibold bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-500/40 disabled:opacity-50 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        <span>
+                          {busyActionId === 'clear-all'
+                            ? lang === 'vi'
+                              ? 'Đang xóa...'
+                              : 'Clearing...'
+                            : lang === 'vi'
+                            ? 'Xác nhận xóa hết?'
+                            : 'Confirm clear all?'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyActionId === 'clear-all'}
+                        onClick={() => setConfirmClearAll(false)}
+                        className="btn-press px-2 py-1 rounded-sm text-xs text-[#A6A29A] hover:text-[#F3F1EC] cursor-pointer"
+                      >
+                        {lang === 'vi' ? 'Hủy' : 'Cancel'}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearAll(true)}
+                      className="btn-press inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-medium text-red-300/90 hover:text-red-200 hover:bg-red-500/10 cursor-pointer"
+                      title={lang === 'vi' ? 'Xóa toàn bộ lineup công khai' : 'Clear all approved lineups'}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      <span>{lang === 'vi' ? 'Xóa hết' : 'Clear All'}</span>
+                    </button>
+                  ))}
+
+                <button
+                  type="button"
+                  disabled={busyActionId === 'reset-lineups'}
+                  onClick={() => {
+                    runAsyncAction('reset-lineups', async () => {
+                      await onResetDefaults();
+                      setConfirmClearAll(false);
+                      onClearEditing();
+                      setApprovingSubmissionId(null);
+                      setWizardStep('idle');
+                      setActivePinId(null);
+                    });
+                  }}
+                  className="btn-press inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm text-xs font-medium text-[#A6A29A] hover:text-[#F3F1EC] disabled:opacity-50 cursor-pointer"
+                  title={lang === 'vi' ? 'Khôi phục mặc định' : 'Reset defaults'}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>{lang === 'vi' ? 'Mặc định' : 'Reset'}</span>
+                </button>
+              </div>
             </div>
           </div>
           )}

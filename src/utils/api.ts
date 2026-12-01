@@ -150,6 +150,14 @@ export async function apiResetDefaults(target: 'maps' | 'lineups'): Promise<void
   await parseJsonOrThrow<{ ok: boolean }>(res);
 }
 
+export async function apiClearAllLineups(): Promise<void> {
+  const res = await fetch('/api/admin/clear-lineups', {
+    method: 'POST',
+    credentials: 'same-origin',
+  });
+  await parseJsonOrThrow<{ ok: boolean }>(res);
+}
+
 export async function apiSetUserRole(userId: string, role: UserRole): Promise<void> {
   const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}/role`, {
     method: 'POST',
