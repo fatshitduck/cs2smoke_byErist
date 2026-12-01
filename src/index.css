@@ -1,0 +1,388 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Space Grotesk', 'Be Vietnam Pro', system-ui, sans-serif;
+    --font-sans: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+    --bg-canvas: #0C0C0B;
+    --bg-surface: #141413;
+    --bg-surface-subtle: #10100F;
+    --bg-elevated: #1D1C1A;
+    --border-subtle: rgba(243, 241, 236, 0.08);
+    --border-strong: rgba(243, 241, 236, 0.16);
+    --text-primary: #F3F1EC;
+    --text-secondary: #A6A29A;
+    --text-muted: #827E77;
+    --accent: #E8B931;
+    --side-t: #E8B931;
+    --side-ct: #58A6D8;
+    --scrollbar-thumb: #6E6A63;
+    --scrollbar-track: #0C0C0B;
+    --ease-ui: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+    color-scheme: dark;
+    accent-color: var(--accent);
+    scroll-padding-top: 72px;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    scrollbar-width: auto;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    line-height: 1.55;
+    letter-spacing: 0.005em;
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background-color: rgba(232, 185, 49, 0.28);
+    color: #F3F1EC;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.font-mono-tech {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Standard scrollbar coloring with legacy WebKit fallback isolated under @supports not */
+.scroller {
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: auto;
+}
+
+@supports not (scrollbar-color: auto) {
+  :root,
+  .scroller {
+    scrollbar-width: auto;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 5px;
+    border: 2px solid var(--scrollbar-track);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #827E77;
+  }
+}
+
+@media (forced-colors: active) {
+  button[aria-pressed="true"],
+  [aria-selected="true"],
+  .active-state,
+  [role="dialog"],
+  dialog {
+    outline: 2px solid Highlight;
+    border-color: Highlight;
+  }
+}
+
+/* Quiet matte ground behind the official radar canvas */
+.radar-viewport-bg {
+  background-color: #090908;
+}
+
+/* Tactile button interactions (compositor transform + color/opacity only) */
+.btn-tactile,
+.btn-press {
+  transition-property: transform, background-color, border-color, color, opacity;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-ui);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @media (hover: hover) and (pointer: fine) {
+    .btn-tactile:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+  }
+
+  .btn-tactile:active:not(:disabled),
+  .btn-press:active:not(:disabled) {
+    transform: scale(0.97);
+    transition-duration: 90ms;
+  }
+}
+
+/* View & panel arrival motion */
+@keyframes panelFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes panelFadeOnly {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.panel-enter {
+  animation: panelFadeOnly 150ms ease-out backwards;
+}
+
+.radar-fade-enter {
+  animation: panelFadeOnly 180ms ease-out backwards;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .panel-enter {
+    animation: panelFadeIn 220ms var(--ease-enter) backwards;
+  }
+}
+
+/* Modal & lightbox overlay motion */
+@keyframes modalPanelIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.modal-backdrop-enter {
+  animation: panelFadeOnly 180ms ease-out backwards;
+}
+
+.modal-panel-enter {
+  animation: panelFadeOnly 160ms ease-out backwards;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .modal-panel-enter {
+    animation: modalPanelIn 220ms var(--ease-enter) backwards;
+  }
+}
+
+/* Radar interactive pins & expanded throw origins */
+.radar-pin-interactive {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 160ms var(--ease-ui), opacity 160ms var(--ease-ui);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @media (hover: hover) and (pointer: fine) {
+    .radar-pin-interactive:hover {
+      transform: scale(1.06);
+    }
+  }
+
+  .radar-pin-interactive:active {
+    transform: scale(0.94);
+    transition-duration: 90ms;
+  }
+}
+
+@keyframes radarOriginPop {
+  from {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.radar-origin-enter {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: panelFadeOnly 150ms ease-out backwards;
+}
+
+.radar-line-enter {
+  animation: panelFadeOnly 220ms var(--ease-enter) backwards;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .radar-origin-enter {
+    animation: radarOriginPop 210ms var(--ease-enter) backwards;
+  }
+}
+
+/* Native Top-Layer Left Navigation Drawer */
+.map-drawer {
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  max-width: none;
+  max-height: none;
+  width: min(360px, 88vw);
+  height: 100dvh;
+  background: transparent;
+  color: var(--text-primary);
+  overflow: visible;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 200ms;
+  transition-timing-function: var(--ease-exit);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .map-drawer {
+    transform: translateX(-100%);
+  }
+}
+
+.map-drawer[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.map-drawer[open]:where(:not([data-closing])) {
+  opacity: 1;
+  transition-duration: 280ms;
+  transition-timing-function: var(--ease-enter);
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateX(0);
+
+    @starting-style {
+      transform: translateX(-100%);
+    }
+  }
+}
+
+.map-drawer:modal {
+  overscroll-behavior: contain;
+}
+
+.map-drawer::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgb(0 0 0 / 0);
+  backdrop-filter: blur(0px);
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 200ms;
+  transition-timing-function: var(--ease-exit);
+  transition-behavior: allow-discrete;
+}
+
+.map-drawer[open]:where(:not([data-closing]))::backdrop {
+  background-color: rgb(0 0 0 / 0.65);
+  backdrop-filter: blur(4px);
+  transition-duration: 260ms;
+  transition-timing-function: var(--ease-enter);
+
+  @starting-style {
+    background-color: rgb(0 0 0 / 0);
+    backdrop-filter: blur(0px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-drawer,
+  .map-drawer::backdrop {
+    transition-duration: 120ms;
+  }
+}
+
+@keyframes drawerCardIn {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .map-drawer[open]:where(:not([data-closing])) .drawer-map-card {
+    animation: drawerCardIn 260ms var(--ease-enter) backwards;
+    animation-delay: calc(var(--stagger-idx, 0) * 45ms);
+  }
+}
+
+@keyframes dashFlow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+.animate-trajectory {
+  stroke-dasharray: 6 6;
+  animation: dashFlow 0.8s linear infinite;
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.85;
+  }
+  75% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+.animate-ping-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pulseRing 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-trajectory,
+  .animate-ping-ring {
+    animation: none;
+  }
+}

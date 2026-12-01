@@ -1,0 +1,182 @@
+import { ArrowRight, Globe, Pencil } from 'lucide-react';
+import type { Cs2MapInfo, Lang, Lineup, MapId, NadeType } from '../types/cs2';
+import { NADE_LABELS, UI_TEXT, t } from '../data/i18n';
+import { BrandLogo, NadeIcon } from './NadeIcon';
+
+interface MapSelectorProps {
+  maps: Cs2MapInfo[];
+  lineups: Lineup[];
+  lang: Lang;
+  onToggleLang: () => void;
+  onSelectMap: (mapId: MapId) => void;
+  onOpenEdit: () => void;
+}
+
+const NADE_ORDER: NadeType[] = ['smoke', 'molly', 'flash', 'he'];
+
+export function MapSelector({
+  maps,
+  lineups,
+  lang,
+  onToggleLang,
+  onSelectMap,
+  onOpenEdit,
+}: MapSelectorProps) {
+  const getMapCounts = (mapId: MapId) => {
+    const mapItems = lineups.filter((l) => l.mapId === mapId);
+    const byType: Record<NadeType, number> = {
+      smoke: 0,
+      molly: 0,
+      flash: 0,
+      he: 0,
+    };
+    for (const item of mapItems) {
+      byType[item.type] += 1;
+    }
+    return { total: mapItems.length, byType };
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#0C0C0B] text-[#F3F1EC]">
+      {/* Minimal Header */}
+      <header className="border-b border-[#F3F1EC]/[0.08] bg-[#10100F]">
+        <div className="max-w-[1280px] mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <BrandLogo className="w-6 h-6" />
+            <span className="font-display font-semibold text-base tracking-[-0.015em] text-[#F3F1EC]">
+              cs2smoke<span className="text-[#827E77] font-normal">.ggff.net</span>
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenEdit}
+              className="btn-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-[#141413] hover:bg-[#1D1C1A] text-[#F3F1EC] border border-[#F3F1EC]/[0.10] hover:border-[#F3F1EC]/[0.20] cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5 text-[#A6A29A]" strokeWidth={1.75} />
+              <span>{t(UI_TEXT.editTab, lang)}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleLang}
+              className="btn-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-mono-tech font-medium bg-[#141413] hover:bg-[#1D1C1A] text-[#F3F1EC] border border-[#F3F1EC]/[0.10] hover:border-[#F3F1EC]/[0.20] cursor-pointer"
+              aria-label="Switch Language"
+            >
+              <Globe className="w-3.5 h-3.5 text-[#A6A29A]" strokeWidth={1.75} />
+              <span>{lang.toUpperCase()}</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Map Selection Stage */}
+      <main className="flex-1 max-w-[1280px] w-full mx-auto px-5 sm:px-8 py-12 sm:py-16 flex flex-col justify-center">
+        <div className="max-w-[60ch] mb-10">
+          <h1 className="font-display font-semibold text-3xl sm:text-4xl tracking-[-0.025em] text-[#F3F1EC] leading-[1.18]">
+            {t(UI_TEXT.selectMapHeading, lang)}
+          </h1>
+          <p className="text-[15px] text-[#A6A29A] mt-3 leading-relaxed">
+            {t(UI_TEXT.selectMapSub, lang)}
+          </p>
+        </div>
+
+        {/* 3 Visual Map Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {maps.map((map, idx) => {
+            const counts = getMapCounts(map.id);
+            return (
+              <button
+                key={map.id}
+                type="button"
+                onClick={() => onSelectMap(map.id)}
+                style={{ animationDelay: `${idx * 45}ms` }}
+                className="panel-enter btn-tactile group relative text-left rounded-md overflow-hidden bg-[#141413] border border-[#F3F1EC]/[0.08] hover:border-[#E8B931]/55 cursor-pointer flex flex-col h-[380px] sm:h-[400px]"
+              >
+                {/* Cover Photography */}
+                <div className="absolute inset-0 overflow-hidden">
+                  <img
+                    src={map.coverImage}
+                    alt={`${map.name} CS2 Cover`}
+                    className="w-full h-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                  />
+                  <div
+                    className="absolute inset-0"
+                    style={{
+                      background:
+                        'linear-gradient(180deg, rgba(12,12,11,0.28) 0%, rgba(12,12,11,0.52) 45%, rgba(12,12,11,0.96) 100%)',
+                    }}
+                  />
+                </div>
+
+                {/* Top Badge Row */}
+                <div className="relative z-10 flex items-center justify-between p-5">
+                  <span className="font-mono-tech text-xs font-medium px-2.5 py-1 rounded-sm bg-[#0C0C0B]/85 text-[#A6A29A] border border-[#F3F1EC]/[0.10]">
+                    {map.code}
+                  </span>
+                  <span className="font-mono-tech text-xs font-medium px-2.5 py-1 rounded-sm bg-[#0C0C0B]/85 text-[#F3F1EC] border border-[#F3F1EC]/[0.12]">
+                    {counts.total} lineups
+                  </span>
+                </div>
+
+                {/* Bottom Content */}
+                <div className="relative z-10 mt-auto p-5 space-y-4">
+                  <div className="flex items-center gap-3.5">
+                    <img
+                      src={map.iconImage}
+                      alt={`${map.name} Emblem`}
+                      className="w-10 h-10 object-contain shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <h2 className="font-display font-semibold text-2xl tracking-[-0.02em] text-[#F3F1EC] group-hover:text-[#E8B931] transition-colors leading-tight">
+                        {map.name}
+                      </h2>
+                      <p className="text-[13px] text-[#A6A29A] mt-1 line-clamp-2 leading-snug">
+                        {t(map.tagline, lang)}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Utility counts + Action */}
+                  <div className="pt-3.5 border-t border-[#F3F1EC]/[0.10] flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-3">
+                      {NADE_ORDER.map((nt) => {
+                        const meta = NADE_LABELS[nt];
+                        return (
+                          <span
+                            key={nt}
+                            className="inline-flex items-center gap-1.5 font-mono-tech text-xs font-medium"
+                            style={{ color: meta.color }}
+                            title={meta[lang]}
+                          >
+                            <NadeIcon type={nt} className="w-4 h-4" />
+                            <span>{counts.byType[nt]}</span>
+                          </span>
+                        );
+                      })}
+                    </div>
+
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#F3F1EC] group-hover:text-[#E8B931] transition-colors">
+                      <span>{t(UI_TEXT.openRadar, lang)}</span>
+                      <ArrowRight
+                        className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5"
+                        strokeWidth={1.75}
+                      />
+                    </span>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Minimal Footer */}
+        <footer className="mt-10 flex items-center justify-between flex-wrap gap-3 text-xs text-[#827E77] border-t border-[#F3F1EC]/[0.08] pt-5">
+          <span>{t(UI_TEXT.upcomingMapsNote, lang)}</span>
+          <span className="font-mono-tech">cs2smoke.ggff.net</span>
+        </footer>
+      </main>
+    </div>
+  );
+}
