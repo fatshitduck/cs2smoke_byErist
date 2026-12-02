@@ -274,7 +274,7 @@ export function MapDrawer({
                     </div>
 
                     <ArrowRight
-                      className="w-4 h-4 text-[#827E77] group-hover:text-[#E8B931] group-hover:translate-x-0.5 transition-all shrink-0"
+                      className="w-4 h-4 text-[#827E77] group-hover:text-[#E8B931] group-hover:translate-x-0.5 transition-[transform,color] duration-150 shrink-0"
                       strokeWidth={1.75}
                     />
                   </div>

@@ -163,7 +163,7 @@ export function MapSelector({
         </div>
 
         {/* 8 Visual Map Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-[repeat(2,minmax(0,1fr))] lg:grid-cols-[repeat(4,minmax(0,1fr))] gap-5">
           {maps.map((map, idx) => {
             const counts = getMapCounts(map.id);
             return (

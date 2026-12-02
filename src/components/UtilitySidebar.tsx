@@ -105,7 +105,7 @@ export function UtilitySidebar({
           <div className="relative grid grid-cols-2 p-0.5 rounded-md bg-[#10100F] border border-[#F3F1EC]/[0.08]">
             <span
               aria-hidden="true"
-              className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-sm border transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-sm border transition-[transform,opacity,background-color,border-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                 sideFilter === 'ALL'
                   ? 'opacity-0 scale-95 border-transparent'
                   : sideFilter === 'CT'

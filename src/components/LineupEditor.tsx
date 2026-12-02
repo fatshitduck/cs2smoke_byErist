@@ -1054,7 +1054,7 @@ export function LineupEditor({
                   <div className="relative grid grid-cols-2 p-0.5 rounded-md bg-[#10100F] border border-[#F3F1EC]/[0.08]">
                     <span
                       aria-hidden="true"
-                      className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-sm border transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-sm border transition-[transform,background-color,border-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                         draft.side === 'CT'
                           ? 'translate-x-full bg-[#58A6D8]/[0.12] border-[#58A6D8]/55'
                           : 'translate-x-0 bg-[#E8B931]/[0.12] border-[#E8B931]/55'
@@ -2517,7 +2517,7 @@ export function LineupEditor({
               <div className="relative grid grid-cols-2 p-0.5 rounded-md bg-[#10100F] border border-[#F3F1EC]/[0.08]">
                 <span
                   aria-hidden="true"
-                  className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-sm border transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-sm border transition-[transform,background-color,border-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     draft.side === 'CT'
                       ? 'translate-x-full bg-[#58A6D8]/[0.12] border-[#58A6D8]/55'
                       : 'translate-x-0 bg-[#E8B931]/[0.12] border-[#E8B931]/55'

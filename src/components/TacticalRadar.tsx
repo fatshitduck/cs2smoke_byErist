@@ -567,7 +567,7 @@ export function TacticalRadar({
                           fontWeight="600"
                           fontFamily="Space Grotesk, sans-serif"
                         >
-                          {isInsta ? `⚡ ${throwLabel}` : throwLabel}
+                          {throwLabel}
                         </text>
                       </g>
                     )}

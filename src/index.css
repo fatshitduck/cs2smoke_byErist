@@ -38,19 +38,25 @@
     color-scheme: light;
   }
 
+  html,
+  body {
+    overflow-x: clip;
+  }
+
   body {
     font-family: var(--font-sans);
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     line-height: 1.55;
     letter-spacing: 0.005em;
-    overflow-x: clip;
   }
 
   h1,
   h2,
   h3 {
     text-wrap: balance;
+    overflow-wrap: break-word;
+    min-width: 0;
   }
 
   p {
