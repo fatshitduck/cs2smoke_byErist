@@ -20,13 +20,13 @@ import {
   Save,
   Send,
   Shield,
-  Sparkles,
   Trash2,
   Upload,
   Users,
   Video,
   X,
   XCircle,
+  Zap,
 } from 'lucide-react';
 import { DIFFICULTY_LABELS, NADE_LABELS, TECHNIQUE_LABELS, UI_TEXT, t } from '../data/i18n';
 import type {
@@ -3058,7 +3058,7 @@ export function LineupEditor({
               <div className="p-3.5 rounded-md bg-[#10100F] border border-[#E8B931]/30 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-[#E8B931]" strokeWidth={1.75} />
+                    <Zap className="w-4 h-4 text-[#E8B931]" strokeWidth={1.75} />
                     <div>
                       <div className="text-xs font-semibold text-[#F3F1EC]">
                         {lang === 'vi'

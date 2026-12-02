@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, Info, MapPin, Pencil, Share2, Sparkles, Star, Terminal, Video, X, ZoomIn } from 'lucide-react';
+import { Check, Copy, Info, MapPin, Pencil, Share2, Star, Terminal, Video, X, Zap, ZoomIn } from 'lucide-react';
 import type { Lang, Lineup } from '../types/cs2';
 import { DIFFICULTY_LABELS, NADE_LABELS, TECHNIQUE_LABELS, UI_TEXT, t } from '../data/i18n';
 import { parseVideoSource } from '../utils/media';
@@ -117,6 +117,7 @@ export function LineupModal({
   return (
     <>
       <div
+        role="presentation"
         className="modal-backdrop-enter fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/75 backdrop-blur-xs"
         onClick={onClose}
       >
@@ -172,7 +173,7 @@ export function LineupModal({
               {instaSpawns && (
                 <div className="pt-1 flex flex-wrap items-center gap-1.5">
                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#E8B931] mr-1">
-                    <Sparkles className="w-3 h-3" strokeWidth={2} />
+                    <Zap className="w-3 h-3" strokeWidth={2} />
                     <span>{t(UI_TEXT.instaChooseSpawn, lang)}:</span>
                   </span>
                   {instaSpawns.map((sp, idx) => {
@@ -493,6 +494,7 @@ export function LineupModal({
       {/* Image Lightbox */}
       {lightboxUrl && (
         <div
+          role="presentation"
           className="modal-backdrop-enter fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/90"
           onClick={() => setLightboxUrl(null)}
         >

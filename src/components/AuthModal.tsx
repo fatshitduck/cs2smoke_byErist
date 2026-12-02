@@ -104,6 +104,7 @@ export function AuthModal({
 
   return (
     <div
+      role="presentation"
       className="modal-backdrop-enter fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
       onClick={onClose}
     >

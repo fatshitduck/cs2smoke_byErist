@@ -908,6 +908,7 @@ export function App() {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
+                  aria-label={t(UI_TEXT.searchPlaceholder, lang)}
                   placeholder={t(UI_TEXT.searchPlaceholder, lang)}
                   className="w-full bg-[#141413] border border-[#F3F1EC]/[0.08] focus:border-[#E8B931]/60 rounded-md pl-8 pr-2.5 py-1.5 text-base sm:text-xs text-[#F3F1EC] placeholder:text-[#827E77] transition-colors"
                 />
